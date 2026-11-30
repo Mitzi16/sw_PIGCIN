@@ -1,44 +1,30 @@
 <?php
 
-namespace App\Http\Controllers\Admin;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
-use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-
-class AuthController extends Controller
+return new class extends Migration
 {
-    public function showLogin()
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
     {
-        return view('admin.login');
+        Schema::table('calls', function (Blueprint $table) {
+            // Agregamos la columna pdf_path. 
+            // Si necesitas que sea un texto largo, cambia 'string' por 'text'
+            $table->string('pdf_path')->nullable();
+        });
     }
 
-    public function login(Request $request)
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
     {
-        $credentials = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required'],
-        ]);
-
-        if (Auth::guard('admin')->attempt($credentials)) {
-            $request->session()->regenerate();
-            return redirect()->intended('/admin/dashboard');
-        }
-
-        return back()->withErrors([
-            'email' => 'Credenciales incorrectas.',
-        ]);
+        Schema::table('calls', function (Blueprint $table) {
+            $table->dropColumn('pdf_path');
+        });
     }
-
-    // 👇 Aquí va el método de logout
-    public function logout(Request $request)
-    {
-        Auth::guard('admin')->logout();
-
-        // NO uses $request->session()->invalidate() aquí,
-        // porque destruiría también la sesión del guard 'web'.
-        $request->session()->regenerateToken();
-
-        return redirect('/admin/login');
-    }
-}
+};
