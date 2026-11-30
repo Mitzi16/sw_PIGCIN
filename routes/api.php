@@ -14,11 +14,6 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 | API Routes
 |--------------------------------------------------------------------------
-|
-| Here is where you can register API routes for your application. These
-| routes are loaded by the RouteServiceProvider and all of them will
-| be assigned to the "api" middleware group. Make something great!
-|
 */
 
 Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
@@ -31,7 +26,7 @@ Route::get('get-curp/{curp}', [UserController::class, 'getCurp'])->name('user.ge
 // RUTA PARA FILTRO DINÁMICO DE INSTITUCIONES (Nombre corregido)
 Route::get('/institutions/{search}', [InstitutionController::class, 'filter'])->name('api.institution.filter');
 
-Route::get('/article-types/list', [ArticleTypeController::class, 'listAll']) ->middleware('auth');
+Route::get('/article-types/list', [ArticleTypeController::class, 'listAll'])->middleware('auth');
 Route::get('/rubrics/by-article-type/{articleTypeId}', [RubricController::class, 'getByArticleType']);
 Route::get('/article-evaluation/{articleId}', [RubricController::class, 'getArticleEvaluation'])
     ->name('article.evaluation');

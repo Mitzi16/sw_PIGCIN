@@ -39,9 +39,6 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use App\Notifications\TestNotification;
 
-use Illuminate\Foundation\Auth\EmailVerificationRequest;
-use Illuminate\Http\Request;
-
 /*
 |--------------------------------------------------------------------------
 | Web Routes
@@ -84,20 +81,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
 Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
 
-    // Verificación de correo
-    Route::get('/email/verify', function () {
-        return Inertia::render('Auth/VerifyEmail');
-    })->name('verification.notice');
-
-    Route::get('/email/verify/{id}/{hash}', function (EmailVerificationRequest $request) {
-        $request->fulfill();
-        return redirect('/profile');
-    })->middleware(['signed'])->name('verification.verify');
-
-    Route::post('/email/verification-notification', function (Request $request) {
-        $request->user()->sendEmailVerificationNotification();
-        return back()->with('status', 'verification-link-sent');
-    })->middleware(['throttle:6,1'])->name('verification.send');
+    // NOTA: Las rutas de verificación de correo han sido eliminadas de aquí
+    // porque ya están definidas en el archivo auth.php que se carga al final.
 
     Route::get('/verify-code', [VerifyCodeController::class, 'show'])->name('verification.code.form');
     Route::post('/verify-code', [VerifyCodeController::class, 'verify'])->name('verification.code.verify');
@@ -197,16 +182,13 @@ Route::middleware(['auth'])->group(function () {
     Route::resource('articleReview', ArticleReviewController::class)->parameters(['articleReview' => 'articleReview']);
 
     // RESTRICCIÓN DE ROLES PARA COMPROBANTES (PAGOS)
-    // RESTRICCIÓN DE ROLES PARA COMPROBANTES (PAGOS)
     Route::middleware(['role:SuperAdmin|Super Admin|Admin|Postulante'])->group(function () {
-        // Agregamos ->except(['create']) aquí para que no cree la ruta duplicada
+        // Corregido: Se agregó ->except(['create']) para evitar el nombre duplicado
         Route::resource('paymentVoucher', PaymentVoucherController::class)
             ->parameters(['paymentVoucher' => 'paymentVoucher'])
             ->except(['create']);
-
-        // Esta es tu ruta personalizada que sí llevará el nombre
+            
         Route::get('paymentVoucher/create/{article}', [PaymentVoucherController::class, 'create'])->name('paymentVoucher.create');
-
         Route::get('paymentVoucher/show-validate/{paymentVoucher}', [PaymentVoucherController::class, 'showValidate'])->name('paymentVoucher.showValidate');
         Route::put('paymentVoucher/handle-validate/{paymentVoucher}', [PaymentVoucherController::class, 'handleValidate'])->name('paymentVoucher.handleValidate');
     });
