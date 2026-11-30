@@ -197,9 +197,16 @@ Route::middleware(['auth'])->group(function () {
     Route::resource('articleReview', ArticleReviewController::class)->parameters(['articleReview' => 'articleReview']);
 
     // RESTRICCIÓN DE ROLES PARA COMPROBANTES (PAGOS)
+    // RESTRICCIÓN DE ROLES PARA COMPROBANTES (PAGOS)
     Route::middleware(['role:SuperAdmin|Super Admin|Admin|Postulante'])->group(function () {
-        Route::resource('paymentVoucher', PaymentVoucherController::class)->parameters(['paymentVoucher' => 'paymentVoucher']);
+        // Agregamos ->except(['create']) aquí para que no cree la ruta duplicada
+        Route::resource('paymentVoucher', PaymentVoucherController::class)
+            ->parameters(['paymentVoucher' => 'paymentVoucher'])
+            ->except(['create']);
+
+        // Esta es tu ruta personalizada que sí llevará el nombre
         Route::get('paymentVoucher/create/{article}', [PaymentVoucherController::class, 'create'])->name('paymentVoucher.create');
+
         Route::get('paymentVoucher/show-validate/{paymentVoucher}', [PaymentVoucherController::class, 'showValidate'])->name('paymentVoucher.showValidate');
         Route::put('paymentVoucher/handle-validate/{paymentVoucher}', [PaymentVoucherController::class, 'handleValidate'])->name('paymentVoucher.handleValidate');
     });
