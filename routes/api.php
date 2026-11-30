@@ -24,14 +24,13 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
     return $request->user();
 });
-// Ejemplo
-// Route::get('/students', function(){
-//     return 'studenst list';
-// });
 
 Route::get('file/serve/{file}', [FileController::class, 'serveFile'])->name('file.serve')->middleware('signed');
 Route::get('get-curp/{curp}', [UserController::class, 'getCurp'])->name('user.getCurp');
-Route::get('/institutions/{search}', [InstitutionController::class, 'filter'])->name('institution.filter');
+
+// RUTA PARA FILTRO DINÁMICO DE INSTITUCIONES (Nombre corregido)
+Route::get('/institutions/{search}', [InstitutionController::class, 'filter'])->name('api.institution.filter');
+
 Route::get('/article-types/list', [ArticleTypeController::class, 'listAll']) ->middleware('auth');
 Route::get('/rubrics/by-article-type/{articleTypeId}', [RubricController::class, 'getByArticleType']);
 Route::get('/article-evaluation/{articleId}', [RubricController::class, 'getArticleEvaluation'])

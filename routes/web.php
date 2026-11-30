@@ -66,8 +66,8 @@ Route::get('/verificar/{folio}', [VerificationController::class, 'verifyConstanc
 Route::get('/verifica/reconocimiento/{id}', [VerificationController::class, 'verifyReconocimiento'])->name('certificate.verify');
 Route::get('/reconocimiento/verify/{folio}', [GenerateParticipationController::class, 'verify'])->name('reconocimiento.verify');
 
-// RUTA PARA FILTRO DINÁMICO DE INSTITUCIONES
-Route::get('/instituciones/filtrar', [InstitutionController::class, 'filter'])->name('institution.filter');
+// RUTA PARA FILTRO DINÁMICO DE INSTITUCIONES (Nombre corregido)
+Route::get('/instituciones/filtrar', [InstitutionController::class, 'filter'])->name('web.institution.filter');
 
 Route::prefix('admin')->name('admin.')->group(function () {
     Route::middleware('guest:admin')->group(function () {
