@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\KnowledgeAreaExport;
+use Illuminate\Support\Facades\Auth;
 
 class KnowledgeAreaController extends Controller
 {
@@ -23,50 +24,65 @@ class KnowledgeAreaController extends Controller
         $this->source = 'Catalogs/KnowledgeArea/';
         $this->model = new KnowledgeArea();
         $this->routeName = 'knowledgeArea.';
-
-        // $this->middleware("permission:{$this->module}.index")->only(['index', 'show']);
-        // $this->middleware("permission:{$this->module}.store")->only(['store', 'create']);
-        // $this->middleware("permission:{$this->module}.update")->only(['update', 'edit']);
-        // $this->middleware("permission:{$this->module}.delete")->only(['destroy', 'edit']);
     }
 
-    /**
-     * Display a listing of the resource.
-     */
     public function index(Request $request)
     {
         $direction = $request->direction ?? 'desc';
         $order = $request->order ?? 'created_at';
+        $user = $request->user();
 
-        $records = $this->model->where('parent_id', null);
+        // 👇 LA CLAVE ESTÁ AQUÍ: Agregar 'creator.calls' al with
+        $query = $this->model->with(['creator.institution', 'creator.calls'])
+            ->whereNull('parent_id'); // Solo programas principales
 
-        $records->when($request->search, function ($query, $search) {
+        // Filtro por institución si no es SuperAdmin
+        if (!$user->hasRole('SuperAdmin') && !$user->hasRole('Super Admin')) {
+            $query->where('institution_id', $user->institution_id);
+        }
+
+        // Búsqueda
+        $query->when($request->search, function ($q, $search) {
             if ($search != '') {
-                $query->where('name', 'LIKE', '%' . $search . '%')
-                    ->orWhere('description', 'LIKE', '%' . $search . '%');
+                $q->where(function ($subQuery) use ($search) {
+                    $subQuery->where('name', 'LIKE', '%' . $search . '%')
+                        ->orWhere('description', 'LIKE', '%' . $search . '%');
+                });
             }
         });
 
-        $records = $records->orderBy($order, $direction)->paginate(8)->withQueryString()->through(
-            fn ($data) => [
-                'id' => $data->id,
-                'name' => $data->name,
-                'description' => $data->description
-            ]
+        $records = $query->orderBy($order, $direction)->paginate(8)->withQueryString()->through(
+            function ($data) {
+                $creator = $data->creator;
+                $callName = null;
+
+                // 👇 Extraemos el nombre de la convocatoria
+                if ($creator && $creator->calls && $creator->calls->isNotEmpty()) {
+                    $callName = $creator->calls->first()->title;
+                }
+
+                return [
+                    'id' => $data->id,
+                    'name' => $data->name,
+                    'description' => $data->description,
+                    'creator_name' => $creator ? $creator->name : 'Sistema',
+                    'creator_institution' => ($creator && $creator->institution)
+                        ? $creator->institution->name
+                        : 'Sin institución',
+                    'call_name' => $callName, // 👈 Aquí enviamos el nombre
+                ];
+            }
         );
 
         return Inertia::render("{$this->source}Index", [
-            'areas'        =>  $records,
-            'title'          => 'Gestión de Programas de Estudio',
-            'routeName'      => $this->routeName,
-            'search'         => $request->search ?? '',
-            'direction'     => $direction
+            'areas'      => $records,
+            'title'      => 'Gestión de Programas de Estudio',
+            'routeName'  => $this->routeName,
+            'search'     => $request->search ?? '',
+            'direction'  => $direction,
         ]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
     public function create()
     {
         return Inertia::render("{$this->source}Create", [
@@ -75,58 +91,65 @@ class KnowledgeAreaController extends Controller
         ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(StoreKnowledgeAreaRequest $request)
     {
-        KnowledgeArea::create($request->validated());
-        return redirect()->route("{$this->routeName}index")->with('success', 'Área de conocimiento creada con éxito!');
+        $data = $request->validated();
+        $user = $request->user();
+
+        // Si no es Super Admin, forzamos su institution_id
+        if (!$user->hasRole('SuperAdmin')) {
+            $data['institution_id'] = $user->institution_id;
+        }
+
+        // 👇 Guardamos el ID del usuario que lo creó
+        $data['created_by'] = $user->id;
+
+        KnowledgeArea::create($data);
+
+        return redirect()->route("{$this->routeName}index")->with('success', 'Programa de estudio creado con éxito!');
     }
 
-    /**
-     * Display the specified resource.
-     */
-    public function show(KnowledgeArea $knowledgeArea)
-    {
-        //
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     */
     public function edit(KnowledgeArea $knowledgeArea)
     {
+        // Validación de seguridad
+        if (!Auth::user()->hasRole('SuperAdmin') && $knowledgeArea->institution_id !== Auth::user()->institution_id) {
+            abort(403, 'No tienes permiso para editar este registro.');
+        }
+
         return Inertia::render("{$this->source}Edit", [
-            'title'          => 'Editar área de conocimiento',
-            'area'        => $knowledgeArea,
+            'title'          => 'Editar programa de estudio',
+            'area'           => $knowledgeArea,
             'routeName'      => $this->routeName
         ]);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
     public function update(UpdateKnowledgeAreaRequest $request, KnowledgeArea $knowledgeArea)
     {
+        // Validación de seguridad
+        if (!$request->user()->hasRole('SuperAdmin') && $knowledgeArea->institution_id !== $request->user()->institution_id) {
+            abort(403, 'No tienes permiso para modificar este registro.');
+        }
+
         $knowledgeArea->update($request->validated());
-        return redirect()->route("{$this->routeName}index")->with('success', 'Área de conocimiento modificada con éxito!');
+        return redirect()->route("{$this->routeName}index")->with('success', 'Programa de estudio modificado con éxito!');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
     public function destroy(KnowledgeArea $knowledgeArea)
     {
+        // Validación de seguridad
+        if (!Auth::user()->hasRole('SuperAdmin') && $knowledgeArea->institution_id !== Auth::user()->institution_id) {
+            abort(403, 'No tienes permiso para eliminar este registro.');
+        }
+
         $knowledgeArea->delete();
-        return redirect()->route("{$this->routeName}index")->with('success', 'Área de conocimiento eliminada con éxito');
+        return redirect()->route("{$this->routeName}index")->with('success', 'Programa de estudio eliminado con éxito');
     }
 
-    /**
-     * Export knowledge areas to Excel.
-     */
     public function export()
     {
-        return Excel::download(new KnowledgeAreaExport(), 'Programas de Estudio.xlsx');
+        $user = Auth::user();
+        $institutionId = $user->hasRole('SuperAdmin') ? null : $user->institution_id;
+
+        return Excel::download(new KnowledgeAreaExport($institutionId), 'Programas de Estudio.xlsx');
     }
 }

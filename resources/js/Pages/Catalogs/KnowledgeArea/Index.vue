@@ -1,352 +1,214 @@
 <script setup>
-import CardBox from "@/Components/CardBox.vue";
 import LayoutMain from "@/Layouts/LayoutMain.vue";
-// Importamos iconos necesarios
-import {
-    mdiInformation,
-    mdiPencil,
-    mdiBroom,
-    mdiMagnify,
-    mdiPlus,
-    mdiReceiptText,
-    mdiTrashCanOutline,
-    mdiFilterVariant,
-    mdiCalendar,
-    mdiFlagOutline
-} from "@mdi/js";
 import NotificationBar from "@/Components/NotificationBar.vue";
-import BaseButton from "@/Components/BaseButton.vue";
-import CardBoxComponentEmpty from "@/Components/CardBoxComponentEmpty.vue";
-import { router, Head } from "@inertiajs/vue3";
-import Pagination from "@/Shared/Pagination.vue";
-import { reactive, ref, provide } from "vue";
+import { mdiInformation } from "@mdi/js";
+import { router, Link, usePage, Head } from "@inertiajs/vue3";
+import { ref, computed, watch } from "vue";
 import Loading from "vue-loading-overlay";
 import "vue-loading-overlay/dist/css/index.css";
-import HeadLogo from "@/Components/HeadLogo.vue";
-import { limitText } from "@/Hooks/useFormato";
-
-import { computed } from "vue";
-import { usePage } from "@inertiajs/vue3";
 
 const page = usePage();
-
-// Roles permitidos para exportar
-const allowedRoles = ["Admin", "Editor", "Revisor"];
-
+const allowedRoles = ["Admin", "Editor", "Revisor", "Super Admin", "SuperAdmin"];
 const canExport = computed(() => {
-    const roles = page.props.auth?.user?.roles ?? [];
-    return roles.some((role) => allowedRoles.includes(role.name));
+  const roles = page.props.auth?.user?.roles ?? [];
+  return roles.some((role) => allowedRoles.includes(role.name));
+});
+
+const isSuperAdmin = computed(() => {
+  const roles = page.props.auth?.user?.roles ?? [];
+  return roles.some((role) => ["SuperAdmin", "Super Admin"].includes(role.name));
 });
 
 const props = defineProps({
-    name: "Index",
-    title: {
-        type: String,
-        required: true,
-    },
-    areas: {
-        type: Object,
-        default: () => ({}),
-        required: true,
-    },
-    routeName: {
-        type: String,
-        required: true,
-    },
-    search: { type: String, required: true },
-    direction: { type: String, required: true },
+  title: { type: String, required: true },
+  areas: { type: Object, default: () => ({ data: [], links: [], total: 0, from: 0, to: 0 }), required: true },
+  routeName: { type: String, required: true },
+  search: { type: String, default: "" },
+  direction: { type: String, default: "desc" },
 });
 
 const search = ref(props.search);
-
-const exportExcel = () => {
-    window.open(route(`${props.routeName}export`), "_blank");
-};
 const isLoading = ref(false);
-const state = reactive({
-    filters: {
-        search: search,
-        order: props.areas.order ?? "created_at",
-        direction: props.direction,
-    },
+
+// --- BÚSQUEDA AUTOMÁTICA ---
+let searchTimeout;
+watch(search, () => {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => {
+    filterSearch();
+  }, 300);
 });
 
 const filterSearch = () => {
-    router.get(
-        route(`${props.routeName}index`, state.filters, {
-            replace: true,
-        })
-    );
+  isLoading.value = true;
+  router.get(
+    route(`${props.routeName}index`), 
+    { search: search.value }, 
+    { preserveState: true, replace: true, onFinish: () => (isLoading.value = false) }
+  );
 };
 
 const cleanFilters = () => {
-    isLoading.value = true;
-    search.value = ""; // Limpiar el input visualmente
-    router.get(route(`${props.routeName}index`));
+  search.value = "";
+};
+
+const exportExcel = () => {
+  window.open(route(`${props.routeName}export`), "_blank");
+};
+
+const deleteArea = (id) => {
+  if (confirm("¿Estás seguro de eliminar este programa de estudio?")) {
+    router.delete(route(`${props.routeName}destroy`, id), { preserveScroll: true });
+  }
 };
 
 const getPaginatorLabel = (label) => {
-    if (label.includes('Previous') || label.includes('Anterior') || label.includes('&laquo;')) {
-        return '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>';
-    }
-    if (label.includes('Next') || label.includes('Siguiente') || label.includes('&raquo;')) {
-        return '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>';
-    }
-    return label;
+  if (label.includes("Previous") || label.includes("&laquo;")) {
+    return '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>';
+  }
+  if (label.includes("Next") || label.includes("&raquo;")) {
+    return '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>';
+  }
+  return label;
 };
 </script>
 
 <template>
-    <HeadLogo :title="title" />
+  <div>
+    <Head :title="title" />
     <LayoutMain>
-        <!-- Banner Superior -->
-        <div
-            class="relative bg-white border border-gray-200 rounded-xl overflow-hidden mb-6 shadow-sm flex items-center min-h-[90px] w-full">
-            <div class="absolute inset-y-0 right-0 w-[50%] overflow-hidden pointer-events-none hidden md:block z-0">
-                <img src="/img/azul.png" alt="TecNM"
-                    class="absolute right-6 top-1/2 -translate-y-1/2 h-20 w-auto opacity-30 grayscale object-contain" />
-                <div class="absolute -top-10 -bottom-10 right-[25%] w-10 bg-[#15396F] -skew-x-12"></div>
-                <div class="absolute -top-10 -bottom-10 right-[36%] w-2.5 bg-[#7cb0f7] -skew-x-12"></div>
-            </div>
+      <!-- Banner Superior -->
+      <div class="relative bg-white border border-gray-200 rounded-xl overflow-hidden mb-5 shadow-sm flex items-center min-h-[85px] w-full">
+        <div class="absolute inset-y-0 right-0 w-[50%] overflow-hidden pointer-events-none hidden md:block z-0">
+            <img src="/img/azul.png" alt="TecNM" class="absolute right-6 top-1/2 -translate-y-1/2 h-20 w-auto opacity-30 grayscale object-contain" />
+            <div class="absolute -top-10 -bottom-10 right-[25%] w-10 bg-[#15396F] -skew-x-12"></div>
+            <div class="absolute -top-10 -bottom-10 right-[36%] w-2.5 bg-[#7cb0f7] -skew-x-12"></div>
+        </div>
+        <div class="relative z-10 px-6 py-4 flex items-center w-full md:w-3/4">
+          <div class="w-11 h-11 rounded-full bg-[#15396F] flex items-center justify-center text-white shadow-sm flex-shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>
+          </div>
+          <div class="h-8 w-[2px] bg-[#15396F] mx-4 flex-shrink-0"></div>
+          <div>
+            <h1 class="text-xl md:text-2xl font-bold text-[#15396F] tracking-wide">{{ title }}</h1>
+            <p class="text-xs md:text-sm text-gray-500 mt-0.5">Consulta y administra los programas de estudio del sistema</p>
+          </div>
+        </div>
+      </div>
 
-            <div class="relative z-10 px-6 py-4 flex items-center w-full md:w-3/4">
-                <div
-                    class="w-12 h-12 rounded-full bg-[#15396F] flex items-center justify-center text-white shadow-sm flex-shrink-0">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2">
-                        </path>
-                    </svg>
-                </div>
-                <div class="h-10 w-[2px] bg-gray-300 mx-5 flex-shrink-0"></div>
-                <div>
-                    <h1 class="text-xl md:text-2xl font-bold text-[#15396F] tracking-wide">{{ title }}</h1>
-                    <p class="text-xs md:text-sm text-gray-500 mt-0.5">Consulta y administra los tipos de artículos del
-                        sistema</p>
-                </div>
+      <NotificationBar v-if="$page.props.flash.success" color="success" :icon="mdiInformation" :outline="false">{{ $page.props.flash.success }}</NotificationBar>
+      <NotificationBar v-if="$page.props.flash.error" color="danger" :icon="mdiInformation" :outline="false">{{ $page.props.flash.error }}</NotificationBar>
+
+      <!-- Barra de búsqueda y filtros -->
+      <div class="w-full mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div class="flex items-center w-full md:w-1/2 gap-3">
+          <div class="relative w-full">
+            <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
+              <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
             </div>
+            <input type="search" class="bg-white border border-gray-300 text-gray-900 text-sm rounded-full focus:ring-[#15396F] focus:border-[#15396F] block w-full pl-11 p-2.5 shadow-sm" placeholder="Buscar programa de estudio..." v-model="search" />
+          </div>
+          <button @click="cleanFilters" type="button" class="bg-white border border-gray-300 text-gray-500 hover:bg-gray-50 rounded-full p-2.5 flex-shrink-0 shadow-sm" title="Limpiar filtros">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+          </button>
         </div>
 
-        <NotificationBar v-if="$page.props.flash.success" color="success" :icon="mdiInformation" :outline="false">
-            {{ $page.props.flash.success }}
-        </NotificationBar>
+        <div class="flex gap-3 w-full md:w-auto">
+          <a :href="route(`${routeName}create`)" class="flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#15396F] hover:bg-[#0f2853] rounded-full transition-colors shadow-sm cursor-pointer z-10 relative">
+            <svg class="w-4 h-4 pointer-events-none" fill="currentColor" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" /></svg>
+            Agregar Programa
+          </a>
+          
+          <button v-if="isSuperAdmin" @click="exportExcel" type="button" class="flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#15396F] hover:bg-[#0f2853] rounded-full transition-colors shadow-sm z-10 relative">
+            <svg class="w-4 h-4 pointer-events-none" fill="currentColor" viewBox="0 0 24 24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" /></svg>
+            Exportar a Excel
+          </button>
+        </div>
+      </div>
 
-        <NotificationBar v-if="$page.props.flash.error" color="danger" :icon="mdiInformation" :outline="false">
-            {{ $page.props.flash.error }}
-        </NotificationBar>
-
-        <!-- Barra de búsqueda y filtros -->
-        <form @submit.prevent="filterSearch" class="w-full mb-6">
-            <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-
-                <!-- Input de búsqueda -->
-                <div class="flex items-center w-full md:w-1/2 gap-3">
-                    <div class="relative w-full">
-                        <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
-                            <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-                            </svg>
-                        </div>
-                        <input type="search"
-                            class="bg-white border border-gray-300 text-gray-900 text-sm rounded-full focus:ring-blue-500 focus:border-blue-500 block w-full pl-11 p-2.5"
-                            placeholder="Buscar programa de estudio..." v-model="search" />
+      <!-- Tabla de datos -->
+      <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-4">
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left text-gray-500">
+            <thead class="text-xs text-white uppercase bg-[#15396F]">
+              <tr>
+                <th class="px-6 py-4 text-center border-l border-blue-800/50">Nombre del Programa</th>
+                <!-- 👇 CAMBIO: De Descripción a Convocatoria -->
+                <th class="px-6 py-4 text-center border-l border-blue-800/50">Convocatoria Ligada</th>
+                <th v-if="isSuperAdmin" class="px-6 py-4 text-center border-l border-blue-800/50">Creado por</th>
+                <th class="px-6 py-4 text-center border-l border-blue-800/50 w-24">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template v-if="areas && areas.data && areas.data.length > 0">
+                <tr v-for="item in areas.data" :key="item.id" class="bg-white border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                  <td class="px-6 py-4 font-semibold text-gray-800 text-center border-l border-gray-100">{{ item.name }}</td>
+                  
+                  <!-- 👇 CELDA DE CONVOCATORIA -->
+                  <td class="px-6 py-4 text-center border-l border-gray-100">
+                    <span v-if="item.call_name" class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                      {{ item.call_name }}
+                    </span>
+                    <span v-else class="text-gray-400 italic text-xs">Ninguna</span>
+                  </td>
+                  
+                  <td v-if="isSuperAdmin" class="px-6 py-4 text-center border-l border-gray-100">
+                    <div class="font-medium text-gray-800">{{ item.creator_name }}</div>
+                    <div class="text-xs text-gray-500">{{ item.creator_institution }}</div>
+                  </td>
+                  
+                  <td class="px-6 py-4 border-l border-gray-100">
+                    <div class="flex justify-center gap-2">
+                      <Link :href="route(`${routeName}edit`, item.id)" class="bg-[#0d6efd] hover:bg-blue-700 text-white p-2 rounded-lg shadow-sm transition-colors" title="Editar">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+                      </Link>
+                      <button @click="deleteArea(item.id)" class="bg-[#dc3545] hover:bg-red-700 text-white shadow-sm p-2 rounded-lg transition-colors" title="Eliminar">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                      </button>
                     </div>
-                    <!-- Botón de Filtro (Visual) -->
-                    <button type="button"
-                        class="bg-white border border-gray-300 text-gray-500 hover:bg-gray-50 rounded-full p-2.5 flex-shrink-0">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z">
-                            </path>
-                        </svg>
-                    </button>
-                    <!-- Botón Limpiar -->
-                    <button @click="cleanFilters" type="button"
-                        class="bg-white border border-gray-300 text-gray-500 hover:bg-gray-50 rounded-full p-2.5 flex-shrink-0"
-                        title="Limpiar filtros">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
-                            </path>
-                        </svg>
-                    </button>
-                </div>
-
-                <!-- Botones de acción -->
-                <div class="flex gap-3 w-full md:w-auto">
-                    <BaseButton :routeName="`${routeName}create`" color="info" :icon="mdiPlus"
-                        label="Agregar Programa de Estudio"
-                        class="!bg-[#1e3a8a] !text-white !rounded-full !px-5 !py-2.5 font-medium shadow-sm hover:!bg-blue-800 transition" />
-
-                    <button v-if="canExport" @click="exportExcel" type="button"
-                        class="bg-[#1e3a8a] text-white rounded-full px-5 py-2.5 font-medium shadow-sm hover:bg-blue-800 transition flex items-center gap-2">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
-                            </path>
-                        </svg>
-                        Exportar a Excel
-                    </button>
-                </div>
-            </div>
-        </form>
-
-        <!-- Tabla de datos -->
-        <CardBox v-if="areas.data.length > 0" class="!p-0 overflow-hidden border border-gray-200 shadow-sm rounded-xl">
-            <div class="overflow-x-auto">
-                <table class="w-full text-sm text-left text-gray-500">
-                    <thead class="text-xs text-white uppercase bg-[#1e3a8a]">
-                        <tr>
-                            <th scope="col" class="px-4 py-4 text-center w-12">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mx-auto" fill="none"
-                                    viewBox="0 0 24 24" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9" />
-                                </svg>
-                            </th>
-                            <th scope="col" class="px-6 py-4 font-semibold">TÍTULO</th>
-                            <th scope="col" class="px-6 py-4 font-semibold">DESCRIPCIÓN</th>
-                            <th scope="col" class="px-6 py-4 font-semibold text-center">FECHA INICIO</th>
-                            <th scope="col" class="px-6 py-4 font-semibold text-center">FECHA FIN</th>
-                            <th scope="col" class="px-6 py-4 font-semibold text-center">ESTATUS</th>
-                            <th scope="col" class="px-6 py-4 font-semibold text-center">ACCIONES</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="item in areas.data" :key="item.id" class="bg-white border-b hover:bg-gray-50">
-                            <!-- Icono de bandera -->
-                            <td class="px-4 py-4 text-center text-[#1e3a8a]">
-                                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mx-auto" fill="none"
-                                    viewBox="0 0 24 24" stroke="currentColor">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M3 21v-4m0 0V5a2 2 0 012-2h6.5l1 1H21l-3 6 3 6h-8.5l-1-1H5a2 2 0 00-2 2zm9-13.5V9" />
-                                </svg>
-                            </td>
-                            <!-- Título (Tu código usa item.name) -->
-                            <td class="px-6 py-4 font-semibold text-gray-800">
-                                {{ item.name }}
-                            </td>
-                            <!-- Descripción -->
-                            <td class="px-6 py-4 text-gray-600">
-                                {{ limitText(item.description, 50) }}
-                            </td>
-                            <!-- Fechas (Asegúrate de tener estos campos en tu backend) -->
-                            <td class="px-6 py-4 text-center text-gray-600">
-                                {{ item.start_date || '2026-11-06' }}
-                            </td>
-                            <td class="px-6 py-4 text-center text-gray-600">
-                                {{ item.end_date || '2026-11-18' }}
-                            </td>
-                            <!-- Estatus -->
-                            <td class="px-6 py-4 text-center">
-                                <span
-                                    class="bg-green-100 text-green-700 text-xs font-bold px-3 py-1 rounded-full inline-flex items-center gap-1">
-                                    <span class="w-1.5 h-1.5 bg-green-500 rounded-full"></span>
-                                    {{ item.status || 'Activo' }}
-                                </span>
-                            </td>
-                            <!-- Acciones -->
-                            <td class="px-6 py-4 text-center">
-                                <div class="flex justify-center gap-2">
-                                    <!-- Botón Editar -->
-                                    <BaseButton color="info" :icon="mdiPencil" small :routeName="`${routeName}edit`"
-                                        :parameter="item.id" title="Editar"
-                                        class="!bg-blue-500 hover:!bg-blue-600 !rounded-md !p-2" />
-                                    <!-- Botón Eliminar (Ejemplo visual) -->
-                                    <button class="bg-red-500 hover:bg-red-600 text-white rounded-md p-2 transition"
-                                        title="Eliminar">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                                d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16">
-                                            </path>
-                                        </svg>
-                                    </button>
-                                </div>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </CardBox>
-
-        <CardBoxComponentEmpty v-else class="bg-white rounded-xl shadow-sm border border-gray-200" />
-
-        <!-- Paginación Personalizada con Diseño de Imagen -->
-        <div v-if="areas && areas.links"
-            class="relative bg-white rounded-b-xl border border-t-0 border-gray-200 shadow-sm pt-2 pb-6 overflow-hidden -mt-1">
-
-            <!-- Línea Superior Decorativa con Ícono de Portapapeles -->
-            <div class="relative flex items-center justify-center py-4 w-full px-10">
-                <div class="absolute inset-x-10 top-1/2 border-t border-gray-300"></div>
-                <div class="relative bg-white px-4 text-[#15396F]">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-7 w-7" fill="none" viewBox="0 0 24 24"
-                        stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
-                            d="M8 7v8a2 2 0 002 2h6M8 7V5a2 2 0 012-2h4.586a1 1 0 01.707.293l4.414 4.414a1 1 0 01.293.707V15a2 2 0 01-2 2h-2M8 7H6a2 2 0 00-2 2v10a2 2 0 002 2h8a2 2 0 002-2v-2" />
-                    </svg>
-                </div>
-            </div>
-
-            <!-- Contenido del Footer -->
-            <div class="flex flex-col lg:flex-row items-center justify-between px-8 pb-2 gap-6 z-10 relative">
-
-                <!-- Recuadro Informativo (Izquierda) -->
-                <div
-                    class="flex items-center gap-3 bg-[#f0f4f8] border border-gray-200 px-5 py-3 rounded-xl w-full lg:w-auto">
-                    <div
-                        class="bg-[#15396F] text-white rounded-full w-7 h-7 flex items-center justify-center flex-shrink-0 shadow-sm">
-                        <span class="text-sm font-serif font-bold italic">i</span>
-                    </div>
-                    <p class="text-sm text-gray-600 leading-tight">
-                        Mostrando registros del <span class="font-bold text-[#15396F]">{{ areas.from || 0 }}</span> al
-                        <span class="font-bold text-[#15396F]">{{ areas.to || 0 }}</span> <br class="hidden sm:block" />
-                        de un total de <span class="font-bold text-[#15396F]">{{ areas.total || 0 }}</span> registros
-                    </p>
-                </div>
-
-                <!-- Paginación (Derecha) -->
-                <div class="flex items-center gap-1.5 flex-wrap justify-center lg:justify-end w-full lg:max-w-[500px]">
-                    <template v-for="(link, k) in areas.links" :key="k">
-
-                        <!-- Botón Habilitado -->
-                        <Link v-if="link.url" :href="link.url" preserve-scroll
-                            class="flex items-center justify-center w-10 h-10 rounded-md border text-sm font-semibold transition-all duration-200 shadow-sm px-2"
-                            :class="link.active
-                                ? 'bg-[#15396F] text-white border-[#15396F]'
-                                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 hover:border-gray-400'">
-                        <!-- v-html dentro de span para evitar error de ESLint -->
-                        <span v-html="getPaginatorLabel(link.label)"></span>
-                        </Link>
-
-                        <!-- Botón Deshabilitado -->
-                        <span v-else
-                            class="flex items-center justify-center w-10 h-10 rounded-md border border-gray-200 bg-white text-gray-400 text-sm font-semibold cursor-not-allowed shadow-sm px-2">
-                            <span v-html="getPaginatorLabel(link.label)"></span>
-                        </span>
-
-                    </template>
-                </div>
-            </div>
-
-            <!-- Decoraciones de las Esquinas (Amarillo y Azul) -->
-            <div class="absolute bottom-0 left-0 w-32 h-12 pointer-events-none">
-                <div class="absolute bottom-0 left-0 w-full h-full bg-[#15396F]"
-                    style="clip-path: polygon(0 100%, 100% 100%, 0 0);"></div>
-                <div class="absolute bottom-0 left-0 w-full h-full bg-[#d4af37]"
-                    style="clip-path: polygon(0 100%, 100% 100%, 0 20%);"></div>
-            </div>
-            <div class="absolute bottom-0 right-0 w-32 h-12 pointer-events-none">
-                <div class="absolute bottom-0 right-0 w-full h-full bg-[#15396F]"
-                    style="clip-path: polygon(100% 100%, 0 100%, 100% 0);"></div>
-                <div class="absolute bottom-0 right-0 w-full h-full bg-[#d4af37]"
-                    style="clip-path: polygon(100% 100%, 0 100%, 100% 20%);"></div>
-            </div>
+                  </td>
+                </tr>
+              </template>
+              <tr v-else>
+                <td :colspan="isSuperAdmin ? 4 : 3" class="px-4 py-8 text-center text-gray-500 border-l border-gray-100">No se encontraron programas.</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
 
-        <!-- Overlay de Carga -->
-        <div class="vl-parent">
-            <loading v-model:active="isLoading" :can-cancel="false" :is-full-page="true" />
+        <!-- Paginación -->
+        <div v-if="areas && areas.links" class="relative pb-12">
+          <div class="flex items-center justify-center gap-4 w-full mt-6 mb-6 px-4 md:px-8 relative z-10">
+            <div class="h-px bg-gray-200 flex-1"></div>
+            <svg class="w-7 h-7 text-[#15396F] bg-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+            <div class="h-px bg-gray-200 flex-1"></div>
+          </div>
+          <div class="flex flex-col lg:flex-row justify-between items-center gap-6 px-4 md:px-8 mb-4 relative z-10">
+            <div class="flex items-center gap-3 bg-[#f4f7f9] border border-gray-200 px-4 py-2.5 rounded-xl shadow-sm w-full lg:w-auto flex-shrink-0">
+              <div class="w-7 h-7 rounded-full bg-[#15396F] flex items-center justify-center flex-shrink-0 shadow-sm"><span class="text-white text-sm font-serif font-bold italic">i</span></div>
+              <div class="text-[13px] text-gray-500 leading-tight">Mostrando del <span class="font-bold text-[#15396F]">{{ areas.from || 0 }}</span> al <span class="font-bold text-[#15396F]">{{ areas.to || 0 }}</span><br /> de un total de <span class="font-bold text-[#15396F]">{{ areas.total || 0 }}</span> registros</div>
+            </div>
+            <div class="flex flex-wrap items-center justify-center lg:justify-end gap-2 w-full lg:max-w-[500px]">
+              <template v-for="(link, k) in areas.links" :key="k">
+                <Link v-if="link.url" :href="link.url" class="w-10 h-10 flex items-center justify-center rounded-md border text-sm font-semibold transition-all duration-200 shadow-sm" :class="link.active ? 'bg-[#15396F] text-white border-[#15396F]' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50 hover:border-gray-400'"><span v-html="getPaginatorLabel(link.label)"></span></Link>
+                <span v-else class="w-10 h-10 flex items-center justify-center rounded-md border border-gray-300 bg-white text-gray-400 text-sm font-semibold cursor-not-allowed shadow-sm" v-html="getPaginatorLabel(link.label)"></span>
+              </template>
+            </div>
+          </div>
+
+          <!-- Decoraciones Grises Oficiales -->
+          <svg class="absolute bottom-0 left-0 w-48 h-16 pointer-events-none z-0" viewBox="0 0 100 50" preserveAspectRatio="none">
+            <polygon points="0,50 100,50 0,10" fill="#807E82" />
+            <polygon points="0,10 100,50 0,4" fill="#15396F" />
+          </svg>
+          <svg class="absolute bottom-0 right-0 w-48 h-16 pointer-events-none z-0" viewBox="0 0 100 50" preserveAspectRatio="none">
+            <polygon points="100,50 0,50 100,10" fill="#807E82" />
+            <polygon points="100,10 0,50 100,4" fill="#15396F" />
+          </svg>
         </div>
+      </div>
+
+      <div class="vl-parent"><loading v-model:active="isLoading" :can-cancel="false" :is-full-page="true" /></div>
     </LayoutMain>
+  </div>
 </template>

@@ -9,9 +9,10 @@ const props = defineProps({
 });
 
 // --- 1. LÓGICA DE PERMISOS ---
+// CAMBIO: Ahora se muestra para todos los usuarios logueados.
+// Si quieres ocultarlo para algún rol específico en el futuro, lo puedes filtrar aquí.
 const showBell = computed(() => {
-    const allowedRoles = ['Editor', 'Revisor', 'Editor/Revisor'];
-    return props.userRoles.some(role => allowedRoles.includes(role));
+    return !!props.userId; 
 });
 
 // --- 2. ESTADOS ---
@@ -19,7 +20,7 @@ const notifications = ref([]);
 const unreadCount = ref(0);
 const showDropdown = ref(false);
 const bellButton = ref(null);
-const dropdownPosition = ref({}); // Se inicia vacío
+const dropdownPosition = ref({}); 
 
 // Estados del Modal
 const isModalOpen = ref(false);
@@ -43,7 +44,6 @@ const fetchNotifications = async () => {
 const markAsReadLocal = async () => {
     if (unreadCount.value === 0) return;
     
-    // Optimista
     const previousCount = unreadCount.value; 
     unreadCount.value = 0;
     notifications.value.forEach(n => {
@@ -54,28 +54,23 @@ const markAsReadLocal = async () => {
         await axios.post('/notifications/mark-all-read');
     } catch (error) {
         console.error("Error marcando leídas:", error);
-        unreadCount.value = previousCount; // Revertir si falla
+        unreadCount.value = previousCount; 
         alert("Error de conexión al marcar como leídas.");
     }
 };
 
 // --- 4. LÓGICA DE UI Y RESPONSIVIDAD ---
-
 const updatePosition = () => {
-    // [RESPONSIVIDAD] Si es pantalla pequeña (< 640px), NO calculamos posición.
-    // Dejamos que CSS se encargue de centrarlo.
     if (window.innerWidth < 640) {
         dropdownPosition.value = {}; 
         return;
     }
 
-    // Si es pantalla grande, calculamos coordenadas para anclarlo al botón
     if (bellButton.value) {
         const rect = bellButton.value.getBoundingClientRect();
         const menuWidth = 320;
         let leftPos = rect.left;
         
-        // Evitar que se salga por la derecha
         if (leftPos + menuWidth > window.innerWidth) {
              leftPos = rect.right - menuWidth;
         }
@@ -89,7 +84,6 @@ const updatePosition = () => {
 
 const closeDropdown = (event) => {
     const dropdownEl = document.getElementById('notification-dropdown-content');
-    // Lógica para cerrar al hacer clic fuera (principalmente Desktop)
     if (showDropdown.value && dropdownEl && !dropdownEl.contains(event.target) && !bellButton.value.contains(event.target)) {
         showDropdown.value = false;
     }
@@ -104,17 +98,10 @@ const toggleDropdown = async () => {
 
 const onScroll = (event) => {
    if (!showDropdown.value) return;
-
-    // Obtenemos el elemento del dropdown
     const dropdownEl = document.getElementById('notification-dropdown-content');
-
-    // Si el evento de scroll viene de DENTRO del dropdown (event.target),
-    // o el target está contenido en el dropdown, NO hacemos nada (return).
     if (dropdownEl && event.target && dropdownEl.contains(event.target)) {
         return; 
     }
-
-    // Solo cerramos si el scroll es de la ventana principal (body/html) y es PC/Tablet
     if (window.innerWidth >= 640) {
         showDropdown.value = false;
     }
@@ -125,11 +112,9 @@ const openComposeModal = (notification = null) => {
     showDropdown.value = false;
     isModalOpen.value = true;
     
-    // Limpiar form
     form.value.recipient_id = '';
     form.value.message = '';
 
-    // Autorelleno inteligente
     if (notification && notification.data) {
         const possibleEmails = 
             notification.data.reply_to ||       
@@ -204,7 +189,9 @@ const connectReverb = () => {
                         article_title: notification.article_title,
                         reviewer_names: notification.reviewer_names,
                         reviewer_emails: notification.reviewer_emails,
-                        role_target: notification.role_target
+                        role_target: notification.role_target,
+                        // Agregamos el sender para que funcione el botón "Responder"
+                        sender_email: notification.sender_email || null 
                     }
                 };
                 notifications.value.unshift(newNotification);
@@ -218,6 +205,8 @@ const getRoleBadgeStyle = (role) => {
     switch (role?.toLowerCase()) {
         case 'editor': return 'bg-purple-100 text-purple-700 border-purple-200';
         case 'revisor': return 'bg-teal-100 text-teal-700 border-teal-200';
+        case 'admin': return 'bg-blue-100 text-blue-700 border-blue-200';
+        case 'postulante': return 'bg-amber-100 text-amber-700 border-amber-200';
         default: return 'bg-gray-100 text-gray-600 border-gray-200';
     }
 };
@@ -241,6 +230,7 @@ onUnmounted(() => {
 </script>
 
 <template>
+    <!-- Nota: Si userId es requerido, esto siempre se mostrará. -->
     <div v-if="showBell" class="inline-flex items-center">
         
         <button 
@@ -282,12 +272,7 @@ onUnmounted(() => {
                         rounded-xl shadow-2xl overflow-hidden 
                         border border-gray-100 dark:border-gray-700 
                         ring-1 ring-black ring-opacity-5
-                        
-                        /* --- ESTILOS RESPONSIVOS --- */
-                        /* Móvil: Centrado superior con margen */
                         top-20 left-4 right-4 w-auto max-w-[400px] mx-auto
-                        
-                        /* Tablet/PC: Ancho fijo y posicionado dinámicamente */
                         sm:w-80 sm:mx-0
                     "
                     :style="dropdownPosition" 

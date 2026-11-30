@@ -39,15 +39,59 @@ class CallController extends Controller
         $direction = $request->direction ?? 'desc';
         $order = $request->order ?? 'created_at';
 
+        // Capturamos los parámetros del frontend
+        $search = $request->input('search');
+        $type = $request->input('type', 'convocatorias');
+
+        // Validamos si es SuperAdmin
+        $isSuperAdmin = $user->hasRole('SuperAdmin') || $user->hasRole('Super Admin');
+
+        // Lógica si el filtro es ADMINISTRADORES
+        if ($type === 'administradores' && $isSuperAdmin) {
+            $query = \App\Models\User::query();
+
+            $query->when($search, function ($q, $search) {
+                if ($search != '') {
+                    $q->where(function ($subQuery) use ($search) {
+                        $subQuery->where('name', 'LIKE', '%' . $search . '%')
+                            ->orWhere('email', 'LIKE', '%' . $search . '%');
+                    });
+                }
+            });
+
+            $records = $query->orderBy('created_at', $direction)->paginate(8)->withQueryString()->through(
+                fn($data) => [
+                    'id' => $data->id,
+                    'title' => $data->name,
+                    'description' => $data->email,
+                    'start_date' => $data->created_at ? $data->created_at->format('Y-m-d') : null,
+                    'end_date' => null,
+                    'status' => true,
+                    'creator_name' => 'Sistema',
+                    'creator_institution' => 'N/A',
+                ]
+            );
+
+            return Inertia::render("{$this->source}Index", [
+                'calls'         => $records,
+                'title'         => 'Gestión de Administradores',
+                'routeName'     => $this->routeName,
+                'filters'       => [
+                    'search' => $search,
+                    'type' => $type
+                ]
+            ]);
+        }
+
+        // Lógica por defecto para CONVOCATORIAS
         $query = $this->model->newQuery();
 
-        // 👇 CORREGIDO AQUÍ 👇
-        if (!$user->hasRole('Super Admin')) {
+        if (!$isSuperAdmin) {
             $myCallIds = $user->calls->pluck('id')->toArray();
             $query->whereIn('id', $myCallIds);
         }
 
-        $query->when($request->search, function ($q, $search) {
+        $query->when($search, function ($q, $search) {
             if ($search != '') {
                 $q->where(function ($subQuery) use ($search) {
                     $subQuery->where('title', 'LIKE', '%' . $search . '%')
@@ -58,6 +102,9 @@ class CallController extends Controller
             }
         });
 
+        // Cargamos la relación 'user.institution' para evitar consultas N+1
+        $query->with(['user.institution']); 
+
         $records = $query->orderBy($order, $direction)->paginate(8)->withQueryString()->through(
             fn($data) => [
                 'id' => $data->id,
@@ -66,6 +113,8 @@ class CallController extends Controller
                 'start_date' => $data->start_date ? \Carbon\Carbon::parse($data->start_date)->format('Y-m-d') : null,
                 'end_date' => $data->end_date ? \Carbon\Carbon::parse($data->end_date)->format('Y-m-d') : null,
                 'status' => $data->status,
+                'creator_name' => $data->user ? $data->user->name : 'N/A',
+                'creator_institution' => $data->user && $data->user->institution ? $data->user->institution->name : 'N/A',
             ]
         );
 
@@ -73,15 +122,16 @@ class CallController extends Controller
             'calls'         => $records,
             'title'         => 'Gestión de convocatorias',
             'routeName'     => $this->routeName,
-            'search'        => $request->search ?? '',
-            'direction'     => $direction
+            'filters'       => [
+                'search' => $search,
+                'type' => $type
+            ]
         ]);
     }
 
     public function create()
     {
-        // 👇 CORREGIDO AQUÍ 👇
-        if (!request()->user()->hasRole('Super Admin')) {
+        if (!request()->user()->hasRole('SuperAdmin')) {
             abort(403, 'Solo el SuperAdministrador puede crear convocatorias.');
         }
 
@@ -94,7 +144,14 @@ class CallController extends Controller
     public function store(StoreCallRequest $request)
     {
         $fields = $request->validated();
+        
+        // 👇 CORRECCIÓN IMPORTANTE: Asignar el creador y su institución
+        $user = $request->user();
+        $fields['user_id'] = $user->id;
+        $fields['institution_id'] = $user->institution_id; // Importante para los filtros
+
         $call = Call::create($fields);
+        
         $this->storeFile($request, $call, 'file');
         $this->storeFile($request, $call, 'image');
 
@@ -108,8 +165,7 @@ class CallController extends Controller
 
     public function edit(Call $call)
     {
-        // 👇 CORREGIDO AQUÍ 👇
-        if (!request()->user()->hasRole('Super Admin')) {
+        if (!request()->user()->hasRole('SuperAdmin')) {
             abort(403, 'Solo el SuperAdministrador puede editar convocatorias.');
         }
 
@@ -126,6 +182,8 @@ class CallController extends Controller
     {
         $validated = $request->validated();
         unset($validated['file'], $validated['image']);
+        
+        // No sobreescribimos el user_id ni institution_id al actualizar
         $call->update($validated);
 
         $this->updateFile($request, $call, 'file');
@@ -136,8 +194,7 @@ class CallController extends Controller
 
     public function destroy(Call $call)
     {
-        // 👇 CORREGIDO AQUÍ 👇
-        if (!request()->user()->hasRole('Super Admin')) {
+        if (!request()->user()->hasRole('SuperAdmin')) {
             abort(403, 'Solo el SuperAdministrador puede eliminar convocatorias.');
         }
 
@@ -171,7 +228,7 @@ class CallController extends Controller
             $id = $type === 'image' ? $request->image_id : $request->file_id;
 
             if ($request->filled($type . '_id') && $id) {
-                $file = File::find($id); 
+                $file = File::find($id);
 
                 if ($file) {
                     Storage::disk('public')->delete($file->path);
@@ -184,7 +241,7 @@ class CallController extends Controller
                     $file->size = $fileStorage->getSize();
                     $file->mime_type = $fileStorage->getMimeType();
                     $file->save();
-                    return; 
+                    return;
                 }
             }
             $this->createFile($request, $call, $type);
@@ -193,8 +250,7 @@ class CallController extends Controller
 
     public function export()
     {
-        // 👇 CORREGIDO AQUÍ 👇
-        if (!request()->user()->hasRole('Super Admin')) {
+        if (!request()->user()->hasRole('SuperAdmin')) {
             abort(403, 'No tienes permiso para exportar.');
         }
 

@@ -24,15 +24,20 @@ import {
 const props = defineProps({
     calls: { type: Object, required: true },
     search: { type: String, required: true },
+    filters: { type: Object, default: () => ({}) } // Recibimos los filtros del controlador
 });
 
 // --- ESTADOS ---
 const showModal = ref(false);
-// CAMBIO CLAVE: Renombramos 'call' a 'selectedCall' para evitar conflictos con el v-for
 const selectedCall = ref(null); 
-
 const search = ref(props.search);
 const isLoading = ref(false);
+
+// Estados para los menús desplegables
+const showFilterFecha = ref(false);
+const showFilterModalidad = ref(false);
+const showFilterArea = ref(false);
+const showSort = ref(false);
 
 // Estados para el modal del PDF
 const showPdfModal = ref(false);
@@ -44,24 +49,52 @@ const setShowModal = (value) => {
 };
 
 const openModal = (item) => {
-    selectedCall.value = item; // Guardamos la tarjeta exacta
+    selectedCall.value = item; 
     setShowModal(true);
 };
 
 const openPdf = (item) => {
-    pdfCall.value = item; // Guardamos el PDF exacto
+    pdfCall.value = item; 
     showPdfModal.value = true;
 };
 
-const getCalls = () => {
+// FUNCIÓN PARA APLICAR FILTROS
+const applyFilters = (key, value) => {
     isLoading.value = true;
-    router.visit(route("welcome", { search: search.value }), {
+    
+    // Cerramos todos los menús
+    showFilterFecha.value = false;
+    showFilterModalidad.value = false;
+    showFilterArea.value = false;
+    showSort.value = false;
+
+    // Preparamos los datos
+    let data = {
+        search: search.value,
+        ...props.filters, 
+    };
+
+    if (key) {
+        data[key] = value;
+    }
+
+    // Si se limpia el filtro, lo eliminamos de la petición
+    if (data[key] === 'all' || data[key] === '') {
+        delete data[key];
+    }
+
+    router.visit(route("welcome"), {
+        data: data,
         preserveScroll: true,
+        preserveState: true,
         onFinish: () => (isLoading.value = false)
     });
 }
 
-// Proveemos el estado al Modal (si es que tu ModalCall lo usa)
+const getCalls = () => {
+    applyFilters(); 
+}
+
 provide('showModal', { showModal, setShowModal });
 </script>
 
@@ -104,7 +137,7 @@ provide('showModal', { showModal, setShowModal });
             </div>
 
             <!-- 2. BARRA DE BÚSQUEDA -->
-            <div class="bg-white rounded-full shadow-[0_2px_15px_rgb(0,0,0,0.04)] p-1.5 flex items-center mb-6 border border-gray-200">
+            <div class="bg-white rounded-full shadow-[0_2px_15px_rgb(0,0,0,0.04)] p-1.5 flex items-center mb-6 border border-gray-200 relative z-20">
                 <div class="pl-4 pr-2 text-gray-400">
                     <BaseIcon :path="mdiMagnify" size="22" />
                 </div>
@@ -121,58 +154,110 @@ provide('showModal', { showModal, setShowModal });
             </div>
 
             <!-- 3. FILTROS Y ORDENAMIENTO -->
-            <div class="flex flex-wrap items-center justify-between gap-4 mb-8">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-8 relative z-30">
+                
                 <div class="flex flex-wrap items-center gap-3">
                     <span class="flex items-center gap-2 text-sm font-bold text-gray-700">
                         <BaseIcon :path="mdiFilterVariant" size="20" /> Filtrar por:
                     </span>
                     
-                    <button class="bg-white border border-gray-200 rounded-full px-4 py-1.5 flex items-center gap-2 text-sm text-gray-600 font-medium hover:bg-gray-50 transition-colors shadow-sm">
-                        <BaseIcon :path="mdiCalendarOutline" size="16" /> Fecha <BaseIcon :path="mdiChevronDown" size="16" class="text-gray-400" />
-                    </button>
+                    <!-- FILTRO FECHA -->
+                    <div class="relative">
+                        <button @click="showFilterFecha = !showFilterFecha" 
+                                :class="{'ring-2 ring-[#1B396A] bg-blue-50 text-[#1B396A]': props.filters?.date}"
+                                class="bg-white border border-gray-200 rounded-full px-4 py-1.5 flex items-center gap-2 text-sm text-gray-600 font-medium hover:bg-gray-50 transition-colors shadow-sm">
+                            <BaseIcon :path="mdiCalendarOutline" size="16" /> 
+                            {{ props.filters?.date ? props.filters.date : 'Fecha' }} 
+                            <BaseIcon :path="mdiChevronDown" size="16" class="text-gray-400" />
+                        </button>
+                        <div v-if="showFilterFecha" class="absolute top-full left-0 mt-2 w-48 bg-white rounded-lg shadow-xl border border-gray-100 z-50">
+                            <ul class="py-1 text-sm text-gray-700">
+                                <li><button @click="applyFilters('date', 'today')" class="block w-full text-left px-4 py-2 hover:bg-gray-100">Hoy</button></li>
+                                <li><button @click="applyFilters('date', 'this_week')" class="block w-full text-left px-4 py-2 hover:bg-gray-100">Esta semana</button></li>
+                                <li><button @click="applyFilters('date', 'this_month')" class="block w-full text-left px-4 py-2 hover:bg-gray-100">Este mes</button></li>
+                                <li><hr class="my-1 border-gray-100"></li>
+                                <li><button @click="applyFilters('date', '')" class="block w-full text-left px-4 py-2 text-red-500 hover:bg-red-50 font-bold">Limpiar filtro</button></li>
+                            </ul>
+                        </div>
+                    </div>
                     
-                    <button class="bg-white border border-gray-200 rounded-full px-4 py-1.5 flex items-center gap-2 text-sm text-gray-600 font-medium hover:bg-gray-50 transition-colors shadow-sm">
-                        <BaseIcon :path="mdiMapMarker" size="16" /> Modalidad <BaseIcon :path="mdiChevronDown" size="16" class="text-gray-400" />
-                    </button>
+                    <!-- FILTRO MODALIDAD -->
+                    <div class="relative">
+                        <button @click="showFilterModalidad = !showFilterModalidad"
+                                :class="{'ring-2 ring-[#1B396A] bg-blue-50 text-[#1B396A]': props.filters?.modality}"
+                                class="bg-white border border-gray-200 rounded-full px-4 py-1.5 flex items-center gap-2 text-sm text-gray-600 font-medium hover:bg-gray-50 transition-colors shadow-sm">
+                            <BaseIcon :path="mdiMapMarker" size="16" /> 
+                            {{ props.filters?.modality ? props.filters.modality : 'Modalidad' }} 
+                            <BaseIcon :path="mdiChevronDown" size="16" class="text-gray-400" />
+                        </button>
+                        <div v-if="showFilterModalidad" class="absolute top-full left-0 mt-2 w-48 bg-white rounded-lg shadow-xl border border-gray-100 z-50">
+                            <ul class="py-1 text-sm text-gray-700">
+                                <li><button @click="applyFilters('modality', 'Presencial')" class="block w-full text-left px-4 py-2 hover:bg-gray-100">Presencial</button></li>
+                                <li><button @click="applyFilters('modality', 'Virtual')" class="block w-full text-left px-4 py-2 hover:bg-gray-100">Virtual</button></li>
+                                <li><button @click="applyFilters('modality', 'Híbrido')" class="block w-full text-left px-4 py-2 hover:bg-gray-100">Híbrido</button></li>
+                                <li><hr class="my-1 border-gray-100"></li>
+                                <li><button @click="applyFilters('modality', '')" class="block w-full text-left px-4 py-2 text-red-500 hover:bg-red-50 font-bold">Limpiar filtro</button></li>
+                            </ul>
+                        </div>
+                    </div>
 
-                    <button class="bg-white border border-gray-200 rounded-full px-4 py-1.5 flex items-center gap-2 text-sm text-gray-600 font-medium hover:bg-gray-50 transition-colors shadow-sm">
-                        <BaseIcon :path="mdiSchool" size="16" /> Área Temática <BaseIcon :path="mdiChevronDown" size="16" class="text-gray-400" />
-                    </button>
+                    <!-- FILTRO ÁREA -->
+                    <div class="relative">
+                        <button @click="showFilterArea = !showFilterArea"
+                                :class="{'ring-2 ring-[#1B396A] bg-blue-50 text-[#1B396A]': props.filters?.area}"
+                                class="bg-white border border-gray-200 rounded-full px-4 py-1.5 flex items-center gap-2 text-sm text-gray-600 font-medium hover:bg-gray-50 transition-colors shadow-sm">
+                            <BaseIcon :path="mdiSchool" size="16" /> 
+                            {{ props.filters?.area ? props.filters.area : 'Área Temática' }} 
+                            <BaseIcon :path="mdiChevronDown" size="16" class="text-gray-400" />
+                        </button>
+                        <div v-if="showFilterArea" class="absolute top-full left-0 mt-2 w-56 bg-white rounded-lg shadow-xl border border-gray-100 z-50">
+                            <ul class="py-1 text-sm text-gray-700 max-h-60 overflow-y-auto">
+                                <li><button @click="applyFilters('area', 'Tecnología')" class="block w-full text-left px-4 py-2 hover:bg-gray-100">Tecnología</button></li>
+                                <li><button @click="applyFilters('area', 'Ciencia')" class="block w-full text-left px-4 py-2 hover:bg-gray-100">Ciencia</button></li>
+                                <li><button @click="applyFilters('area', 'Educación')" class="block w-full text-left px-4 py-2 hover:bg-gray-100">Educación</button></li>
+                                <li><hr class="my-1 border-gray-100"></li>
+                                <li><button @click="applyFilters('area', '')" class="block w-full text-left px-4 py-2 text-red-500 hover:bg-red-50 font-bold">Limpiar filtro</button></li>
+                            </ul>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="flex items-center gap-3 ml-auto">
+                <!-- ORDENAMIENTO -->
+                <div class="flex items-center gap-3 ml-auto relative">
                     <span class="text-sm text-gray-500 font-medium flex items-center gap-2">
                         <BaseIcon :path="mdiSort" size="18" /> Ordenar por:
                     </span>
-                    <button class="bg-white border border-gray-200 rounded-full px-4 py-1.5 flex items-center gap-2 text-sm text-gray-700 font-semibold hover:bg-gray-50 transition-colors shadow-sm">
-                        Más recientes <BaseIcon :path="mdiChevronDown" size="16" class="text-[#1B396A]" />
+                    <button @click="showSort = !showSort" class="bg-white border border-gray-200 rounded-full px-4 py-1.5 flex items-center gap-2 text-sm text-gray-700 font-semibold hover:bg-gray-50 transition-colors shadow-sm">
+                        {{ props.filters?.sort === 'oldest' ? 'Más antiguos' : 'Más recientes' }} 
+                        <BaseIcon :path="mdiChevronDown" size="16" class="text-[#1B396A]" />
                     </button>
+                    <div v-if="showSort" class="absolute top-full right-0 mt-2 w-48 bg-white rounded-lg shadow-xl border border-gray-100 z-50">
+                        <ul class="py-1 text-sm text-gray-700">
+                            <li><button @click="applyFilters('sort', 'latest')" class="block w-full text-left px-4 py-2 hover:bg-gray-100">Más recientes</button></li>
+                            <li><button @click="applyFilters('sort', 'oldest')" class="block w-full text-left px-4 py-2 hover:bg-gray-100">Más antiguos</button></li>
+                        </ul>
+                    </div>
                 </div>
             </div>
 
             <!-- ZONA DE TARJETAS -->
             <div class="relative mt-4">
-                <!-- IMAGEN DECORATIVA -->
+                <!-- Imagen decorativa de fondo -->
                 <div class="absolute top-0 -left-4 md:-left-8 w-72 h-72 md:w-96 md:h-96 lg:w-[500px] lg:h-[500px] pointer-events-none z-0">
                     <img src="/img/bg-decor-left.png" alt="Decoración fondo" class="w-full h-full object-contain object-left-top" />
                 </div>
 
-                <!-- GRID DE TARJETAS -->
+                <!-- Grid de tarjetas -->
                 <div v-if="calls.data.length > 0" class="relative z-10 gap-6 grid sm:grid-cols-2 lg:grid-cols-3">
                     <div v-for="item in calls.data" :key="item.id" class="flex justify-center h-full">
-                        <!-- IMPORTANTE: Pasamos 'item' en lugar de 'call' para que no choque con variables -->
-                        <Card 
-                            @open-modal="openModal" 
-                            @open-pdf="openPdf" 
-                            :call="item" 
-                        />
+                        <Card @open-modal="openModal" @open-pdf="openPdf" :call="item" />
                     </div>
                 </div>
                 
-                <!-- Estado Vacío -->
+                <!-- Estado vacío (cuando no hay resultados) -->
                 <div v-else class="relative z-10 bg-white rounded-2xl shadow-sm border border-gray-100 p-12 text-center dark:bg-gray-800 dark:border-gray-700">
                     <CardBoxComponentEmpty />
-                    <p class="text-gray-500 mt-4 font-medium">No se encontraron convocatorias que coincidan con tu búsqueda.</p>
+                    <p class="text-gray-500 mt-4 font-medium">No se encontraron convocatorias que coincidan con tu búsqueda o filtros.</p>
                 </div>
 
                 <!-- Paginación -->
@@ -187,7 +272,6 @@ provide('showModal', { showModal, setShowModal });
     </section>
 
     <!-- MODAL DE DETALLES -->
-    <!-- Le pasamos 'selectedCall' que es la que se actualiza dinámicamente -->
     <Modal :call="selectedCall" />
 
     <!-- MODAL DEL VISOR PDF -->

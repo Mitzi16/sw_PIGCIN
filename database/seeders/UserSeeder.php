@@ -3,114 +3,121 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Models\Role;
 
 class UserSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        DB::table('users')->insert([
+        // 1. Crear los Roles (usando firstOrCreate para evitar errores si ya existen)
+        $superadmin = Role::firstOrCreate(['name' => 'SuperAdmin', 'guard_name' => 'web']);
+        $admin = Role::firstOrCreate(['name' => 'Admin', 'guard_name' => 'web']);
+        $editor = Role::firstOrCreate(['name' => 'Editor', 'guard_name' => 'web']);
+        $reviewer = Role::firstOrCreate(['name' => 'Revisor', 'guard_name' => 'web']);
+        $postulant = Role::firstOrCreate(['name' => 'Postulante', 'guard_name' => 'web']);
+        $financial = Role::firstOrCreate(['name' => 'Finanzas', 'guard_name' => 'web']);
+        $adminrevista = Role::firstOrCreate(['name' => 'Admin-Revista', 'guard_name' => 'web']);
+        $conferencista = Role::firstOrCreate(['name' => 'Conferencista', 'guard_name' => 'web']);
+        $Tallerista = Role::firstOrCreate(['name' => 'Tallerista', 'guard_name' => 'web']);
+        $Asistente = Role::firstOrCreate(['name' => 'Asistente', 'guard_name' => 'web']);
+        $moderador = Role::firstOrCreate(['name' => 'Moderador', 'guard_name' => 'web']);
+        $staff = Role::firstOrCreate(['name' => 'Staff', 'guard_name' => 'web']);
+
+        // 2. Crear los Usuarios (usando updateOrCreate por correo electrónico)
+        // Nota: Omití 'knowledge_area_id' e 'institution_id' para evitar errores 
+        // si esas tablas están vacías. Si las necesitas, descoméntalas.
+        
+        $user1 = User::updateOrCreate(
+            ['email' => 'vitervo.lc@cenidet.tecnm.mx'],
             [
-                'name'              => 'Administrador',
-                'email'             => 'vitervo.lc@cenidet.tecnm.mx',
-                'password'          => Hash::make('Password'),
-                 'knowledge_area_id'    => 1,
-                'institution_id'    => 1723,
+                'name' => 'Administrador',
+                'password' => Hash::make('Password'),
                 'email_verified_at' => now(),
-                'created_at'        => now()
-            ],
-            [
-                'name'              => 'Administrador',
-                'email'             => 'manuel.am@cenidet.tecnm.mx',
-                'password'          => Hash::make('citca2025admin'),
-                 'knowledge_area_id'    => 2,
-                'institution_id'    => 1723,
-                'email_verified_at' => now(),
-                'created_at'        => now()
-            ],
-            [
-                'name'              => 'Norita Financiero',
-                'email'             => 'rf_cenidet@tecnm.mx',
-                'password'          => Hash::make('citca2025xo'),
-                 'knowledge_area_id'    => 6,
-                'institution_id'    => 1723,
-                'email_verified_at' => now(),
-                'created_at'        => now()
-            ],
-            [
-                'name'              => 'Ricardo Fabricio Escobar Jimenez',
-                'email'             => 'ricardo.ej@cenidet.tecnm.mx',
-                'password'          => Hash::make('citca2025fab'),
-                 'knowledge_area_id'    => 2,
-                'institution_id'    => 1723,
-                'email_verified_at' => now(),
-                'created_at'        => now()
-            ],
-            [
-                'name'              => 'Carlos Daniel García Beltrán',
-                'email'             => 'carlos.gb@cenidet.tecnm.mx',
-                'password'          => Hash::make('citca2025car'),
-                 'knowledge_area_id'    => 2,
-                'institution_id'    => 1723,
-                'email_verified_at' => now(),
-                'created_at'        => now()
-            ],
-            [
-                'name'              => 'Vitervo López Caballero',
-                'email'             => 'vitervolopezcaballero@gmail.com',
-                'password'          => Hash::make('Password'),
-                'knowledge_area_id'    => 1,
-                'institution_id'    => 1723,
-                'email_verified_at' => now(),
-                'created_at'        => now()
-            ],
-            [
-                'name'              => 'Vitervo López Caballero',
-                'email'             => 'veranocientifico@cenidet.tecnm.mx',
-                'password'          => Hash::make('Password'),
-                'knowledge_area_id'    => 1,
-                'institution_id'    => 1723,
-                'email_verified_at' => now(),
-                'created_at'        => now()
-            ],
-            [
-                'name'              => 'Vitervo López Caballero',
-                'email'             => 'vitervo@cenidet.edu.mx',
-                'password'          => Hash::make('Password'),
-                'knowledge_area_id'    => 1,
-                'institution_id'    => 1723,
-                'email_verified_at' => now(),
-                'created_at'        => now()
             ]
-        ]);
-        // Roles del sistema
-        $admin = Role::create(['name' => 'Admin', 'description' => 'Administrador']);
-        $editor = Role::create(['name' => 'Editor', 'description' => 'Editor']);
-        $reviewer = Role::create(['name' => 'Revisor', 'description' => 'Revisor']);
-        $postulant = Role::create(['name' => 'Postulante', 'description' => 'Postulante']);
-        $financial = Role::create(['name' => 'Finanzas', 'description' => 'Finanzas']);
-        $adminrevista = Role::create(['name' => 'Admin-Revista', 'description' => 'Admin-Revista']);
-        $conferencista = Role::create(['name' => 'Conferencista', 'description' => 'Conferencista']);
-        $Tallerista = Role::create(['name' => 'Tallerista', 'description' => 'Tallerista']);
-        $Asistente = Role::create(['name' => 'Asistente', 'description' => 'Asistente']);
-        $moderador = Role::create(['name' => 'Moderador', 'description' => 'Moderador']);
-        $staff = Role::create(['name' => 'Staff', 'description' => 'Staff']);
+        );
+        $user1->assignRole($admin);
 
+        $user2 = User::updateOrCreate(
+            ['email' => 'manuel.am@cenidet.tecnm.mx'],
+            [
+                'name' => 'Administrador',
+                'password' => Hash::make('citca2025admin'),
+                'email_verified_at' => now(),
+            ]
+        );
+        $user2->assignRole($admin);
 
-        User::find(1)->assignRole($admin);
-        User::find(2)->assignRole($admin);
-        User::find(3)->assignRole($financial);
-        User::find(4)->assignRole($adminrevista);
-        User::find(5)->assignRole($adminrevista);
-        User::find(6)->assignRole($postulant);
-        User::find(7)->assignRole($editor);
-        User::find(8)->assignRole($reviewer);
+        $user3 = User::updateOrCreate(
+            ['email' => 'rf_cenidet@tecnm.mx'],
+            [
+                'name' => 'Norita Financiero',
+                'password' => Hash::make('citca2025xo'),
+                'email_verified_at' => now(),
+            ]
+        );
+        $user3->assignRole($financial);
+
+        $user4 = User::updateOrCreate(
+            ['email' => 'ricardo.ej@cenidet.tecnm.mx'],
+            [
+                'name' => 'Ricardo Fabricio Escobar Jimenez',
+                'password' => Hash::make('citca2025fab'),
+                'email_verified_at' => now(),
+            ]
+        );
+        $user4->assignRole($adminrevista);
+
+        $user5 = User::updateOrCreate(
+            ['email' => 'carlos.gb@cenidet.tecnm.mx'],
+            [
+                'name' => 'Carlos Daniel García Beltrán',
+                'password' => Hash::make('citca2025car'),
+                'email_verified_at' => now(),
+            ]
+        );
+        $user5->assignRole($adminrevista);
+
+        $user6 = User::updateOrCreate(
+            ['email' => 'vitervolopezcaballero@gmail.com'],
+            [
+                'name' => 'Vitervo López Caballero',
+                'password' => Hash::make('Password'),
+                'email_verified_at' => now(),
+            ]
+        );
+        $user6->assignRole($postulant);
+
+        $user7 = User::updateOrCreate(
+            ['email' => 'veranocientifico@cenidet.tecnm.mx'],
+            [
+                'name' => 'Vitervo López Caballero',
+                'password' => Hash::make('Password'),
+                'email_verified_at' => now(),
+            ]
+        );
+        $user7->assignRole($editor);
+
+        $user8 = User::updateOrCreate(
+            ['email' => 'vitervo@cenidet.edu.mx'],
+            [
+                'name' => 'Vitervo López Caballero',
+                'password' => Hash::make('Password'),
+                'email_verified_at' => now(),
+            ]
+        );
+        $user8->assignRole($reviewer);
+
+        // 👇 3. AGREGAMOS AL SUPER ADMIN QUE PEDISTE
+        $guadalupe = User::updateOrCreate(
+            ['email' => 'lmitzi918@gmail.com'],
+            [
+                'name' => 'Guadalupe Mitzi',
+                'password' => Hash::make('12345678'),
+                'email_verified_at' => now(),
+            ]
+        );
+        $guadalupe->assignRole($superadmin);
     }
 }

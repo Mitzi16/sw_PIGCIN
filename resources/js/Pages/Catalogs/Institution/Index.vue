@@ -8,10 +8,15 @@ import Loading from "vue-loading-overlay";
 import "vue-loading-overlay/dist/css/index.css";
 
 const page = usePage();
-const allowedRoles = ["Admin", "Editor", "Revisor"];
+const allowedRoles = ["Admin", "Editor", "Revisor", "Super Admin", "SuperAdmin"];
 const canExport = computed(() => {
     const roles = page.props.auth?.user?.roles ?? [];
     return roles.some((role) => allowedRoles.includes(role.name));
+});
+
+const isSuperAdmin = computed(() => {
+    const roles = page.props.auth?.user?.roles ?? [];
+    return roles.some((role) => role.name === "SuperAdmin" || role.name === "Super Admin");
 });
 
 const props = defineProps({
@@ -129,7 +134,7 @@ const getPaginatorLabel = (label) => {
                     <table class="w-full text-sm text-left text-gray-500">
                         <thead class="text-xs text-white uppercase bg-[#15396F]">
                             <tr>
-                                <th scope="col" class="px-4 py-4 w-12 text-center"></th>
+                                <!-- 👇 COLUMNA ELIMINADA -->
                                 <th scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Institución</th>
                                 <th scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">País</th>
                                 <th scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Estatus</th>
@@ -139,9 +144,7 @@ const getPaginatorLabel = (label) => {
                         <tbody>
                             <template v-if="institutions && institutions.data && institutions.data.length > 0">
                                 <tr v-for="item in institutions.data" :key="item.id" class="bg-white border-b border-gray-100 hover:bg-gray-50 transition-colors">
-                                    <td class="px-4 py-4 text-center text-[#15396F]">
-                                        <svg class="w-5 h-5 mx-auto" fill="currentColor" viewBox="0 0 24 24"><path d="M21 4H7V2H5v20h2v-8h14l-2-5 2-5zm-3.86 5.74l1.14 2.76H7V6h11.4l-1.26 3.74z" /></svg>
-                                    </td>
+                                    <!-- 👇 CELDA ELIMINADA -->
                                     <td class="px-4 py-4 text-gray-800 font-medium border-l border-gray-100 text-center">{{ item.name }}</td>
                                     <td class="px-4 py-4 text-gray-600 text-center border-l border-gray-100">{{ item.country }}</td>
                                     <td class="px-4 py-4 text-center border-l border-gray-100">
@@ -165,7 +168,8 @@ const getPaginatorLabel = (label) => {
                                 </tr>
                             </template>
                             <tr v-else>
-                                <td colspan="5" class="px-4 py-8 text-center text-gray-500">No se encontraron instituciones.</td>
+                                <!-- 👇 COLSPAN AJUSTADO A 4 -->
+                                <td colspan="4" class="px-4 py-8 text-center text-gray-500">No se encontraron instituciones.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -202,12 +206,13 @@ const getPaginatorLabel = (label) => {
                         </div>
                     </div>
 
+                    <!-- Decoraciones Grises Oficiales -->
                     <svg class="absolute bottom-0 left-0 w-48 h-16 pointer-events-none z-0" viewBox="0 0 100 50" preserveAspectRatio="none">
-                        <polygon points="0,50 100,50 0,10" fill="#d1a744" />
+                        <polygon points="0,50 100,50 0,10" fill="#807E82" />
                         <polygon points="0,10 100,50 0,4" fill="#15396F" />
                     </svg>
                     <svg class="absolute bottom-0 right-0 w-48 h-16 pointer-events-none z-0" viewBox="0 0 100 50" preserveAspectRatio="none">
-                        <polygon points="100,50 0,50 100,10" fill="#d1a744" />
+                        <polygon points="100,50 0,50 100,10" fill="#807E82" />
                         <polygon points="100,10 0,50 100,4" fill="#15396F" />
                     </svg>
                 </div>

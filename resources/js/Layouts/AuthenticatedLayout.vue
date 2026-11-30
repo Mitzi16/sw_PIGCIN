@@ -1,144 +1,202 @@
 <script setup>
 import { ref } from 'vue';
-import ApplicationLogo from '@/Components/ApplicationLogo.vue';
+import { Link, usePage } from '@inertiajs/vue3';
 import Dropdown from '@/Components/Dropdown.vue';
 import DropdownLink from '@/Components/DropdownLink.vue';
-import NavLink from '@/Components/NavLink.vue';
-import ResponsiveNavLink from '@/Components/ResponsiveNavLink.vue';
-import { Link } from '@inertiajs/vue3';
+import BaseIcon from '@/Components/BaseIcon.vue';
+import { 
+    mdiAccount, 
+    mdiChevronDown, 
+    mdiLogout, 
+    mdiWhiteBalanceSunny, 
+    mdiWeatherNight 
+} from '@mdi/js';
+
+// Obtenemos el usuario desde Inertia
+const user = usePage().props.auth.user;
 
 const showingNavigationDropdown = ref(false);
+
+// Lógica para el switch de modo oscuro (visual)
+const isDarkMode = ref(false);
+const toggleDarkMode = () => {
+    isDarkMode.value = !isDarkMode.value;
+    // Aquí puedes agregar la lógica de tu store para cambiar el tema
+};
 </script>
 
 <template>
     <div>
-        <div class="min-h-screen bg-gray-100">
-            <nav class="bg-white border-b border-gray-100">
-                <!-- Primary Navigation Menu -->
-                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div class="flex justify-between h-16">
-                        <div class="flex">
-                            <!-- Logo -->
-                            <div class="shrink-0 flex items-center">
-                                <Link :href="route('dashboard')">
-                                    <ApplicationLogo
-                                        class="block h-9 w-auto fill-current text-gray-800"
-                                    />
-                                </Link>
-                            </div>
+        <div class="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-300">
+            
+            <!-- NAVBAR AZUL OFICIAL -->
+            <!-- Nota: Usamos bg-[#1B396A] y un patrón SVG de fondo para la textura -->
+            <nav class="bg-[#1B396A] sticky top-0 z-50 h-[72px] shadow-lg border-b border-blue-900/30 relative overflow-hidden">
+                
+                <!-- Textura de fondo (Opcional, simula el patrón de la imagen) -->
+                <div class="absolute inset-0 opacity-10 pointer-events-none">
+                    <svg width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <pattern id="tecnm-pattern" x="0" y="0" width="100" height="100" patternUnits="userSpaceOnUse">
+                                <path d="M 50 0 L 100 50 L 50 100 L 0 50 Z" fill="none" stroke="white" stroke-width="2"/>
+                                <circle cx="50" cy="50" r="20" fill="none" stroke="white" stroke-width="2"/>
+                            </pattern>
+                        </defs>
+                        <rect width="100%" height="100%" fill="url(#tecnm-pattern)" />
+                    </svg>
+                </div>
 
-                            <!-- Navigation Links -->
-                            <div class="hidden space-x-8 sm:-my-px sm:ml-10 sm:flex">
-                                <NavLink :href="route('dashboard')" :active="route().current('dashboard')">
-                                    Dashboard
-                                </NavLink>
-                            </div>
+                <!-- Líneas decorativas azules (como en la imagen) -->
+                <div class="absolute top-0 left-0 w-full h-full pointer-events-none overflow-hidden">
+                    <div class="absolute -top-10 -left-10 w-40 h-40 bg-blue-500 rounded-full blur-3xl opacity-20"></div>
+                    <div class="absolute top-0 left-1/4 w-32 h-full bg-gradient-to-r from-transparent via-blue-400/10 to-transparent transform -skew-x-12"></div>
+                </div>
+
+                <div class="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 h-full relative z-10">
+                    <div class="flex justify-between items-center h-full">
+
+                        <!-- LADO IZQUIERDO: Logo y Título -->
+                        <div class="flex items-center gap-3">
+                            <Link :href="route('dashboard')" class="flex items-center gap-3 group">
+                                <!-- Logo TecNM Blanco -->
+                                <div class="bg-white p-1 rounded-md shadow-sm hidden sm:block">
+                                     <!-- Reemplaza esta imagen si tienes el logo oficial en blanco -->
+                                    <img src="/img/tecnm_white.png" alt="TecNM" class="h-9 w-auto object-contain" />
+                                </div>
+                                <div class="flex flex-col justify-center">
+                                    <span class="text-white font-bold text-xl tracking-wider leading-none">TECNM</span>
+                                    <span class="text-[10px] text-gray-300 font-medium tracking-widest mt-1 hidden sm:block">TECNOLÓGICO NACIONAL DE MÉXICO</span>
+                                </div>
+                            </Link>
                         </div>
 
-                        <div class="hidden sm:flex sm:items-center sm:ml-6">
-                            <!-- Settings Dropdown -->
-                            <div class="ml-3 relative">
+                        <!-- LADO DERECHO: Acciones y Perfil -->
+                        <div class="hidden sm:flex sm:items-center sm:ml-6 gap-0">
+                            
+                            <!-- 1. Nombre de Usuario -->
+                            <div class="flex items-center gap-2 px-4 text-white/90">
+                                <BaseIcon :path="mdiAccount" size="20" class="text-white/70" />
+                                <span class="text-sm font-semibold">{{ user.name }}</span>
+                            </div>
+
+                            <!-- Separador Vertical -->
+                            <div class="h-8 w-px bg-white/20"></div>
+
+                            <!-- 2. Dropdown de Usuario (Administrador) -->
+                            <div class="relative px-4 flex items-center">
                                 <Dropdown align="right" width="48">
                                     <template #trigger>
-                                        <span class="inline-flex rounded-md">
-                                            <button
-                                                type="button"
-                                                class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 bg-white hover:text-gray-700 focus:outline-none transition ease-in-out duration-150"
-                                            >
-                                                {{ $page.props.auth.user.name }}
-
-                                                <svg
-                                                    class="ml-2 -mr-0.5 h-4 w-4"
-                                                    xmlns="http://www.w3.org/2000/svg"
-                                                    viewBox="0 0 20 20"
-                                                    fill="currentColor"
-                                                >
-                                                    <path
-                                                        fill-rule="evenodd"
-                                                        d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
-                                                        clip-rule="evenodd"
-                                                    />
-                                                </svg>
-                                            </button>
-                                        </span>
+                                        <button
+                                            type="button"
+                                            class="inline-flex items-center gap-2 text-sm font-medium text-white hover:text-gray-200 transition ease-in-out duration-150"
+                                        >
+                                            <!-- Avatar Circular -->
+                                            <div class="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-[#1B396A] shadow-inner">
+                                                <BaseIcon :path="mdiAccount" size="20" />
+                                            </div>
+                                            <span>Administrador</span>
+                                            <BaseIcon :path="mdiChevronDown" size="18" class="text-white/70 ml-1" />
+                                        </button>
                                     </template>
 
                                     <template #content>
-                                        <DropdownLink :href="route('profile.edit')"> Profile </DropdownLink>
+                                        <div class="px-4 py-3 border-b border-gray-100 dark:border-gray-700">
+                                            <p class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ user.name }}</p>
+                                            <p class="text-xs text-gray-500 truncate mt-0.5">{{ user.email }}</p>
+                                        </div>
+                                        <DropdownLink :href="route('profile.edit')"> Mi Perfil </DropdownLink>
                                         <DropdownLink :href="route('logout')" method="post" as="button">
-                                            Log Out
+                                            <span class="text-red-600 dark:text-red-400 font-medium">Cerrar Sesión</span>
                                         </DropdownLink>
                                     </template>
                                 </Dropdown>
                             </div>
+
+                            <!-- Separador Vertical -->
+                            <div class="h-8 w-px bg-white/20"></div>
+
+                            <!-- 3. Switch Modo Oscuro/Claro -->
+                            <div class="flex items-center px-4 gap-3">
+                                <button class="text-white/50 hover:text-white transition-colors" @click="toggleDarkMode">
+                                    <BaseIcon :path="mdiWhiteBalanceSunny" size="18" />
+                                </button>
+                                
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" v-model="isDarkMode" @change="toggleDarkMode" class="sr-only peer">
+                                    <div class="w-10 h-5 bg-blue-900/50 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                                </label>
+
+                                <button class="text-white/50 hover:text-white transition-colors" @click="toggleDarkMode">
+                                    <BaseIcon :path="mdiWeatherNight" size="18" />
+                                </button>
+                            </div>
+
+                            <!-- Separador Vertical -->
+                            <div class="h-8 w-px bg-white/20"></div>
+
+                            <!-- 4. Botón de Cerrar Sesión (Rojo) -->
+                            <div class="pl-4 pr-2 flex items-center">
+                                <Link :href="route('logout')" method="post" as="button" class="text-red-500 hover:text-red-400 transition-colors p-2 rounded-full hover:bg-white/10" title="Cerrar Sesión">
+                                    <BaseIcon :path="mdiLogout" size="22" />
+                                </Link>
+                            </div>
+
                         </div>
 
-                        <!-- Hamburger -->
+                        <!-- Hamburguesa (Móvil) -->
                         <div class="-mr-2 flex items-center sm:hidden">
                             <button
                                 @click="showingNavigationDropdown = !showingNavigationDropdown"
-                                class="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 focus:text-gray-500 transition duration-150 ease-in-out"
+                                class="inline-flex items-center justify-center p-2 rounded-md text-white hover:text-gray-200 hover:bg-white/10 focus:outline-none transition duration-150 ease-in-out"
                             >
                                 <svg class="h-6 w-6" stroke="currentColor" fill="none" viewBox="0 0 24 24">
                                     <path
-                                        :class="{
-                                            hidden: showingNavigationDropdown,
-                                            'inline-flex': !showingNavigationDropdown,
-                                        }"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        stroke-width="2"
-                                        d="M4 6h16M4 12h16M4 18h16"
+                                        :class="{ hidden: showingNavigationDropdown, 'inline-flex': !showingNavigationDropdown }"
+                                        stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"
                                     />
                                     <path
-                                        :class="{
-                                            hidden: !showingNavigationDropdown,
-                                            'inline-flex': showingNavigationDropdown,
-                                        }"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        stroke-width="2"
-                                        d="M6 18L18 6M6 6l12 12"
+                                        :class="{ hidden: !showingNavigationDropdown, 'inline-flex': showingNavigationDropdown }"
+                                        stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"
                                     />
                                 </svg>
                             </button>
                         </div>
+
                     </div>
                 </div>
 
-                <!-- Responsive Navigation Menu -->
+                <!-- Menú Responsivo (Móvil) -->
                 <div
                     :class="{ block: showingNavigationDropdown, hidden: !showingNavigationDropdown }"
-                    class="sm:hidden"
+                    class="sm:hidden absolute w-full bg-[#1B396A] border-b border-blue-900/50 shadow-xl z-50"
                 >
-                    <div class="pt-2 pb-3 space-y-1">
-                        <ResponsiveNavLink :href="route('dashboard')" :active="route().current('dashboard')">
-                            Dashboard
-                        </ResponsiveNavLink>
-                    </div>
-
-                    <!-- Responsive Settings Options -->
-                    <div class="pt-4 pb-1 border-t border-gray-200">
-                        <div class="px-4">
-                            <div class="font-medium text-base text-gray-800">
-                                {{ $page.props.auth.user.name }}
+                    <div class="pt-4 pb-1 border-t border-white/10">
+                        <div class="px-4 flex items-center gap-3 mb-4">
+                            <div class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-[#1B396A]">
+                                <BaseIcon :path="mdiAccount" size="24" />
                             </div>
-                            <div class="font-medium text-sm text-gray-500">{{ $page.props.auth.user.email }}</div>
+                            <div>
+                                <div class="font-medium text-base text-white">{{ user.name }}</div>
+                                <div class="font-medium text-sm text-blue-200">{{ user.email }}</div>
+                            </div>
                         </div>
 
-                        <div class="mt-3 space-y-1">
-                            <ResponsiveNavLink :href="route('profile.edit')"> Profile </ResponsiveNavLink>
-                            <ResponsiveNavLink :href="route('logout')" method="post" as="button">
-                                Log Out
+                        <div class="mt-3 space-y-1 px-2">
+                            <ResponsiveNavLink :href="route('dashboard')" :active="route().current('dashboard')" class="text-white hover:bg-white/10 rounded-lg">
+                                Dashboard
+                            </ResponsiveNavLink>
+                            <ResponsiveNavLink :href="route('profile.edit')" class="text-white hover:bg-white/10 rounded-lg"> Mi Perfil </ResponsiveNavLink>
+                            <ResponsiveNavLink :href="route('logout')" method="post" as="button" class="text-red-400 hover:bg-white/10 rounded-lg">
+                                Cerrar Sesión
                             </ResponsiveNavLink>
                         </div>
                     </div>
                 </div>
             </nav>
 
-            <!-- Page Heading -->
-            <header class="bg-white shadow" v-if="$slots.header">
-                <div class="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
+            <!-- Page Heading (Opcional) -->
+            <header class="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-100 dark:border-gray-700" v-if="$slots.header">
+                <div class="max-w-screen-2xl mx-auto py-4 px-4 sm:px-6 lg:px-8">
                     <slot name="header" />
                 </div>
             </header>

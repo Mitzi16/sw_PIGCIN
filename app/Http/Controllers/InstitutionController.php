@@ -24,7 +24,7 @@ class InstitutionController extends Controller
     {
         // CORRECCIÓN: Excluimos 'filter' de la autenticación para que el registro público pueda usarlo
         $this->middleware('auth')->except(['filter']);
-        
+
         $this->source = 'Catalogs/Institution/';
         $this->model = new Institution();
         $this->routeName = 'institution.';
@@ -149,17 +149,17 @@ class InstitutionController extends Controller
         return Excel::download(new InstitutionExport(), 'institutions.xlsx');
     }
 
-    public function filter(Request $request)
+    public function filter($search) // <-- Recibe el parámetro directamente de la URL
     {
-        $search = $request->input('search', '');
+        // Si el parámetro viene vacío, devolvemos un array vacío
+        if (empty($search)) {
+            return response()->json([]);
+        }
 
-        // CORRECCIÓN: Devolvemos la colección directamente. Laravel la convierte a JSON automáticamente.
         return Institution::query()
-            ->when($search !== '', function ($q) use ($search) {
-                $q->where('name', 'LIKE', "%{$search}%");
-            })
+            ->where('name', 'LIKE', "%{$search}%")
             ->orderBy('name')
-            ->limit(10)
+            ->limit(15)
             ->get(['id', 'name']);
     }
 }

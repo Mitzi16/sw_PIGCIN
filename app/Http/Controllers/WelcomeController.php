@@ -25,8 +25,9 @@ class WelcomeController extends Controller
     public function welcome(Request $request): Response
     {
         $query = Call::query()->with('files');
-        $query = $query->orderBy('created_at', 'desc');
         $query->where('status', true);
+
+        // 1. BÚSQUEDA POR TEXTO (Tu lógica original)
         $query->when($request->input('search'), function ($query, $search) {
             if ($search != '') {
                 $query->where(function ($subQuery) use ($search) {
@@ -40,11 +41,44 @@ class WelcomeController extends Controller
                 });
             }
         });
-        $calls = $query->paginate(3)->through(
+
+        // 2. FILTRO POR FECHA
+        $query->when($request->input('date'), function ($query, $date) {
+            if ($date === 'today') {
+                $query->whereDate('start_date', now()->toDateString());
+            } elseif ($date === 'this_week') {
+                $query->whereBetween('start_date', [now()->startOfWeek(), now()->endOfWeek()]);
+            } elseif ($date === 'this_month') {
+                $query->whereMonth('start_date', now()->month)
+                      ->whereYear('start_date', now()->year);
+            }
+        });
+
+        // 3. FILTRO POR MODALIDAD (Asegúrate de que la columna se llame 'modality' en tu BD)
+        $query->when($request->input('modality'), function ($query, $modality) {
+            $query->where('modality', $modality); 
+        });
+
+        // 4. FILTRO POR ÁREA TEMÁTICA (Asegúrate de que la columna se llame 'area' en tu BD)
+        $query->when($request->input('area'), function ($query, $area) {
+            $query->where('area', $area); 
+        });
+
+        // 5. ORDENAMIENTO
+        $sort = $request->input('sort', 'latest');
+        if ($sort === 'oldest') {
+            $query->orderBy('created_at', 'asc');
+        } else {
+            $query->orderBy('created_at', 'desc');
+        }
+
+        // Paginación (withQueryString es vital para mantener los filtros al cambiar de página)
+        $calls = $query->paginate(3)->withQueryString()->through(
             function ($call) {
                 return $call->transform();
             }
         );
+
         return Inertia::render("{$this->source}Home/Index", [
             'title'   => 'Bienvenido',
             'routeName' => $this->routeName,
@@ -52,6 +86,8 @@ class WelcomeController extends Controller
             'canRegister' => Route::has('register'),
             'calls' => $calls,
             'search' => $request->search ?? '',
+            // Enviamos los filtros activos al frontend para pintar los botones
+            'filters' => $request->only(['date', 'modality', 'area', 'sort']) 
         ]);
     }
 
@@ -78,16 +114,14 @@ class WelcomeController extends Controller
             'routeName' => $this->routeName,
         ]);
     }
+
     public function searchArticle(Request $request, string $code = null)
     {
-        // Si viene un "code" directo desde la URL
         if ($code) {
             $article = Article::where('article_folio', $code)->first();
-
             if ($article) {
                 return redirect()->route('welcome.show.article', ['code' => $article->article_folio]);
             }
-
             return Inertia::render("{$this->source}Article/Search", [
                 'title'     => 'Buscador de Artículos',
                 'code'      => $code,
@@ -96,7 +130,6 @@ class WelcomeController extends Controller
             ]);
         }
 
-        // Búsqueda desde formulario
         $searchType  = $request->input('searchType');
         $searchValue = $request->input($searchType);
 
@@ -107,30 +140,23 @@ class WelcomeController extends Controller
                 case 'title':
                     $query->where('title', 'like', "%{$searchValue}%");
                     break;
-
                 case 'author':
-                    $query->whereHas(
-                        'authors',
-                        fn($q) =>
-                        $q->where('name', 'like', "%{$searchValue}%")
-                    );
+                    $query->whereHas('authors', fn($q) => $q->where('name', 'like', "%{$searchValue}%"));
                     break;
-
                 case 'code':
                     $query->where(function ($q) use ($searchValue) {
-                        $q->where('article_folio', $searchValue)            // coincidencia exacta
-                            ->orWhere('article_folio', 'like', $searchValue . '%'); // prefijo hasta consecutivo
+                        $q->where('article_folio', $searchValue)
+                          ->orWhere('article_folio', 'like', $searchValue . '%');
                     });
                     break;
                 case 'identifier':
-                    $query->where('article_folio', 'like', "{$searchValue}%"); // 🔹 aquí reemplaza identifier por article_folio
+                    $query->where('article_folio', 'like', "{$searchValue}%");
                     break;
             }
 
             $article = $query->first();
 
             if ($article) {
-                // 🔹 Redirige siempre usando el folio completo
                 return redirect()->route('welcome.show.article', ['code' => $article->article_folio]);
             }
 
@@ -142,38 +168,15 @@ class WelcomeController extends Controller
             ]);
         }
 
-        // Vista inicial sin búsqueda
         return Inertia::render("{$this->source}Article/Search", [
             'title'     => 'Buscador de Artículos',
             'routeName' => $this->routeName,
         ]);
     }
 
-
-
-
-    /* public function showArticle(string $code)
-    {
-        $incident = Incident::with([
-            'location.neighborhood.city',
-            'incidentType',
-            'incidentStatus',
-            'evidence.files',
-            'files',
-            'reviewer' 
-
-        ])
-            ->where('unique_code', $code)
-            ->first();
-
-        return Inertia::render("{$this->source}Article/Show", [
-            'title' => 'Ver documento',
-            'incident' => $incident
-        ]);
-    }  */
     public function showArticle(string $code)
     {
-        $article = Article::with(['file', 'status']) // Asegúrate de tener relación con status
+        $article = Article::with(['file', 'status'])
             ->where('article_folio', $code)
             ->first();
 
@@ -200,22 +203,19 @@ class WelcomeController extends Controller
     }
 
     public function searchArticleLive(Request $request)
-{
-    $q = $request->input('q');
+    {
+        $q = $request->input('q');
+        if (!$q) return response()->json([]);
 
-    if (!$q) {
-        return response()->json([]);
+        $articles = Article::query()
+            ->where('article_folio', 'like', "{$q}%")
+            ->orWhere('title', 'like', "%{$q}%")
+            ->orWhereHas('authors', fn($a) => $a->where('name', 'like', "%{$q}%"))
+            ->limit(10)
+            ->get(['article_folio', 'title']);
+
+        return response()->json($articles);
     }
-
-    $articles = Article::query()
-        ->where('article_folio', 'like', "{$q}%")
-        ->orWhere('title', 'like', "%{$q}%")
-        ->orWhereHas('authors', fn($a) => $a->where('name', 'like', "%{$q}%"))
-        ->limit(10)
-        ->get(['article_folio', 'title']);
-
-    return response()->json($articles);
-}
 
     public function info(){
         return Inertia::render("{$this->source}CitcaInfo/CitcaContainer",[
@@ -223,5 +223,4 @@ class WelcomeController extends Controller
             'routeName' => $this->routeName,
         ]);
     }
-
 }

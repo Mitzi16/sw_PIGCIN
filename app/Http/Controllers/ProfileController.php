@@ -25,7 +25,7 @@ class ProfileController extends Controller
     public function edit(Request $request): Response
     {
         // 👇 Cargamos la relación 'calls' para enviarla al frontend
-        $user = User::with('roles', 'file', 'institution', 'calls')->findOrFail(Auth::id());
+        $user = User::with('roles', 'file', 'institution')->findOrFail(Auth::id());
 
         return Inertia::render('Profile/Edit', [
             'user' => $user

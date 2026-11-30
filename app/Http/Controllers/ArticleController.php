@@ -17,6 +17,7 @@ use App\Models\Criterion;
 use App\Models\File;
 use App\Models\KnowledgeArea;
 use App\Models\User;
+use App\Models\Institution;
 use App\Services\ArticleService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -61,51 +62,73 @@ class ArticleController extends Controller
         $this->authorizeResource(Article::class, $this->module);
     }
 
-    /**
-     * Display a listing of the resource.
-     */
     public function index(Request $request): Response
     {
         $direction = $request->direction ?? 'desc';
         $order = $request->order ?? 'created_at';
-        $query = $this->model::query()->with(['articleReviews', 'articleType', 'knowledgeArea.parent']);
-        $user = User::findOrFail(Auth::id());
 
+        $query = $this->model::query()->with([
+            'articleReviews',
+            'articleType',
+            'knowledgeArea.parent',
+            'call',
+            'postulant',
+            'editor',
+            'authors.institution'
+        ]);
+
+        $user = User::findOrFail(Auth::id());
         $currentRouteName = $request->route()->getName();
         $title = 'Gestión de Artículos';
 
-        // Lógica de permisos para usuarios que NO tienen acceso total (Revisores/Editores/Postulantes)
-        if (! $user->canPermission('article.all')) {
-            if ($currentRouteName === 'article.qualify') {
-                $title = 'Artículos para Evaluar';
-                // Filtra para mostrar SOLO los artículos donde el usuario es Revisor.
-                $query->whereHas('articleReviews', function ($query) {
-                    $query->where('reviewer_id', Auth::id());
-                });
-            } elseif ($currentRouteName === 'article.diffuse') {
-                $title = 'Artículos para Distribuir';
-                // Filtra para mostrar SOLO los artículos donde el usuario es Editor 
-                $query->where(function ($query) {
-                    $query->where('editor_id', Auth::id());
-                    //->orWhere('postulant_id', Auth::id());
-                });
-                $query->whereDoesntHave('articleReviews', function ($subQuery) {
-                    $subQuery->where('reviewer_id', Auth::id());
-                });
-            } else {
-                // Comportamiento original si se accede desde article.index (la lista mezclada para usuarios normales).
-                $query->where(function ($query) {
-                    $query->where('editor_id', Auth::id())
-                        ->orWhere('postulant_id', Auth::id())
-                        ->orWhereHas('articleReviews', function ($query) {
-                            $query->where('reviewer_id', Auth::id());
-                        });
-                });
+        // Determinar rol principal
+        $roleNames = $user->roles->pluck('name')->map(fn($r) => (string) $r)->toArray();
+        $isSuperAdmin = in_array('SuperAdmin', $roleNames, true) || in_array('Super Admin', $roleNames, true);
+        $isAdmin      = in_array('Admin', $roleNames, true);
+
+        // Filtrado por rol
+        if ($isSuperAdmin) {
+            // SuperAdmin ve TODO
+        } elseif ($isAdmin) {
+            // Admin: solo su convocatoria e institución
+            $query->where(function ($q) use ($user) {
+                if (!empty($user->call_id)) {
+                    $q->where('call_id', $user->call_id);
+                }
+                if (!empty($user->institution_id)) {
+                    // El artículo no tiene institution_id directo, filtramos por los autores
+                    $q->whereHas('authors', function ($authorQuery) use ($user) {
+                        $authorQuery->where('institution_id', $user->institution_id);
+                    });
+                }
+            });
+        } else {
+            // Resto de roles
+            if (! $user->canPermission('article.all')) {
+                if ($currentRouteName === 'article.qualify') {
+                    $title = 'Artículos para Evaluar';
+                    $query->whereHas('articleReviews', function ($q) {
+                        $q->where('reviewer_id', Auth::id());
+                    });
+                } elseif ($currentRouteName === 'article.diffuse') {
+                    $title = 'Artículos para Distribuir';
+                    $query->where(function ($q) {
+                        $q->where('editor_id', Auth::id());
+                    });
+                    $query->whereDoesntHave('articleReviews', function ($subQuery) {
+                        $subQuery->where('reviewer_id', Auth::id());
+                    });
+                } else {
+                    $query->where(function ($q) {
+                        $q->where('editor_id', Auth::id())
+                            ->orWhere('postulant_id', Auth::id())
+                            ->orWhereHas('articleReviews', function ($q2) {
+                                $q2->where('reviewer_id', Auth::id());
+                            });
+                    });
+                }
             }
         }
-
-        // --- SE ELIMINÓ EL BLOQUE DE FILTRADO POR ROL (Admin/Admin-Revista) AQUÍ ---
-        // Ahora estos roles pasan directamente a la búsqueda sin restricciones de tipo de artículo.
 
         $query->when($request->input('search'), function ($query, $search) {
             if ($search != '') {
@@ -127,15 +150,12 @@ class ArticleController extends Controller
             }
         });
 
-        // IMPORTANT: select articles.* antes de hacer joins (evita ambigüedad).
         $query->select('articles.*');
 
         if ($order === 'area') {
-            // orden por el nombre del área seleccionada directamente
             $query = $query->join('knowledge_areas', 'knowledge_areas.id', '=', 'articles.knowledge_area_id')
                 ->orderBy('knowledge_areas.name', $direction);
         } elseif ($order === 'program') {
-            // orden por Programa de Estudio (padre si existe, sino el mismo)
             $query = $query
                 ->leftJoin('knowledge_areas as ka', 'ka.id', '=', 'articles.knowledge_area_id')
                 ->leftJoin('knowledge_areas as pka', 'pka.id', '=', 'ka.parent_id')
@@ -149,16 +169,13 @@ class ArticleController extends Controller
         } elseif ($order === 'folio') {
             $query = $query->orderBy('article_folio', $direction);
         } else {
-            // Por seguridad: solo permitir ordenar por columnas válidas en articles
             $allowed = ['created_at', 'updated_at', 'title', 'article_folio'];
             if (in_array($order, $allowed)) {
                 $query = $query->orderBy($order, $direction);
             } else {
-                // fallback seguro
                 $query = $query->orderBy('created_at', $direction);
             }
         }
-
 
         $records = $query->paginate(8)->withQueryString()->through(
             fn($article) => [
@@ -170,7 +187,6 @@ class ArticleController extends Controller
                     'name' => $article->articleType?->name,
                 ],
                 'abstract' => $article->abstract,
-                // aquí entregamos programa y área prioritaria
                 'program' => $article->knowledgeArea
                     ? ($article->knowledgeArea->parent ? $article->knowledgeArea->parent->name : $article->knowledgeArea->name)
                     : null,
@@ -184,13 +200,19 @@ class ArticleController extends Controller
                 'statusReviewer' => $article->articleReviews->filter(function ($review) {
                     return $review->reviewer_id === Auth::id() && $review->article_status_id !== null;
                 })->isNotEmpty(),
+
+                // Nuevos campos
+                'call_name' => $article->call?->title ?? 'N/A',
+                'postulant_name' => $article->postulant?->name ?? 'N/A',
+                'admin_name' => $article->editor?->name ?? 'Sin asignar',
+                'institution_name' => $article->authors->first()?->institution?->name ?? 'N/A',
             ]
         );
 
         return Inertia::render("{$this->source}Index", [
             'articles' => $records,
             'title' => $title,
-            'isReviewer' => User::find(Auth::id())->getRole(null, 'Revisor'),
+            'isReviewer' => $user->getRole(null, 'Revisor'),
             'routeName' => $this->routeName,
             'currentRouteName' => $currentRouteName,
             'loadingResults' => false,
@@ -199,28 +221,37 @@ class ArticleController extends Controller
         ]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create(Request $request)
+    public function create()
     {
-        return Inertia::render("{$this->source}Create", [
-            'title' => 'Agregar Artículo',
-            'routeName' => $this->routeName,
-            'callId' => $request->input('id'),
-            'areas' => KnowledgeArea::orderBy('name')->get(),
-            // DEJALO ASÍ:
-            'calls' => Call::orderBy('created_at', 'desc')->where('status', true)->get(),
-            'articleTypes' => ArticleType::select('id', 'name')->get(),
+        $user = Auth::user();
+        $role = $user->getRoleNames()->first();
+
+        if (in_array(strtolower($role), ['admin', 'administrador', 'super admin', 'superadmin'])) {
+            $calls = Call::where('status', true)->orderBy('title')->get();
+        } else {
+            $calls = $user->calls()->where('calls.status', true)->orderBy('title')->get();
+        }
+
+        $areas = KnowledgeArea::whereNull('parent_id')->orderBy('name')->get();
+        $articleTypes = ArticleType::orderBy('name')->get();
+        $institutions = Institution::orderBy('name')->select('id', 'name')->get();
+
+        return Inertia::render('Article/Create', [
+            'calls' => $calls,
+            'areas' => $areas,
+            'articleTypes' => $articleTypes,
+            'institutions' => $institutions,
+            'role' => $role,
+            'title' => 'Crear Artículo',
+            'routeName' => 'article.',
         ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(StoreArticleRequest $request)
     {
-        // 1. Validar TODOS los campos que vienen del formulario
+        $user = Auth::user();
+        $role = $user->getRoleNames()->first();
+
         $fields = $request->validate([
             'title' => 'required|string|max:255',
             'abstract' => 'required|string',
@@ -228,29 +259,30 @@ class ArticleController extends Controller
             'knowledge_area_id' => 'required|exists:knowledge_areas,id',
             'article_type_id' => 'required|exists:article_types,id',
             'call_id' => 'required|exists:calls,id',
-            'selectedArea' => 'nullable', // Si es obligatorio, cámbialo a required
-
-            'file' => 'required|mimes:pdf|max:102400', // 100MB
+            'selectedArea' => 'nullable',
+            'file' => 'required|mimes:pdf|max:102400',
             'authors' => 'required|array|min:1',
             'authors.*.name' => 'required|string',
             'authors.*.surname' => 'required|string',
             'authors.*.email' => 'required|email',
-            'authors.*.institution_id' => 'required|exists:institutions,id', // Obligamos a que la institución exista
+            'authors.*.institution_id' => 'required|exists:institutions,id',
         ]);
 
+        if (!in_array(strtolower($role), ['admin', 'administrador', 'super admin', 'superadmin'])) {
+            $isEnrolled = $user->calls()->where('calls.id', $request->call_id)->exists();
+            if (!$isEnrolled) {
+                abort(403, 'No estás inscrito a esta convocatoria. No puedes subir artículos aquí.');
+            }
+        }
 
-        // 2. Agregar campos extra
         $fields['article_folio'] = $this->articleService->getUniqueCode();
         $fields['postulant_id'] = Auth::id();
-        $fields['article_status_id'] = 1; // Asegúrate de guardar el estado inicial
+        $fields['article_status_id'] = 1;
 
-        // 3. Crear el artículo
         $article = Article::create($fields);
 
-        // 4. Nombre del archivo
         $nombre_archivo = $article->article_folio . '-' . ($request->selectedArea ?? 'area') . '-' . $article->knowledge_area_id . '-' . $article->article_type_id . '.pdf';
 
-        // 5. Guardar archivos y autores
         $this->storeFile($request, $article, $nombre_archivo);
         $this->storeAuthors($request, $article->id);
         $this->sendEmail($article->id, $article->article_folio);
@@ -258,9 +290,6 @@ class ArticleController extends Controller
         return redirect()->route("{$this->routeName}index")->with('success', 'Artículo creado con éxito!');
     }
 
-    /**
-     * Display the specified resource.
-     */
     public function show(Article $article)
     {
         $article->load(
@@ -268,7 +297,6 @@ class ArticleController extends Controller
             'articleStatus',
             'articleType',
             'authors.institution:id,name',
-            //'file',
             'editor:id,name,email',
             'editor.file',
             'articleReviews.reviewer:id,name,email',
@@ -286,7 +314,6 @@ class ArticleController extends Controller
             ];
         })->unique('id')->values();
 
-        // Editores (rol ID = 2)
         $editors = User::with('knowledgeArea.parent')
             ->role(2)
             ->get()
@@ -302,7 +329,7 @@ class ArticleController extends Controller
         $assignedEditorId = $article->editor_id;
 
         $reviewersQuery = User::with('knowledgeArea.parent')
-            ->role(3) // Rol ID 3
+            ->role(3)
             ->orderBy('name');
 
         if ($assignedEditorId) {
@@ -323,25 +350,21 @@ class ArticleController extends Controller
 
         $modifiedFile = $article->files()
             ->where('name', 'LIKE', '%_MOD.pdf')
-            ->latest() // Obtiene el más reciente en caso de que haya varios
+            ->latest()
             ->first();
 
-        // 2. Si NO existe un archivo modificado, buscamos el original.
-        $fileToShow = $modifiedFile; // Asignamos el modificado por defecto
+        $fileToShow = $modifiedFile;
 
         if (! $fileToShow) {
-            // Buscamos el primer archivo que NO sea _MOD (el original)
             $fileToShow = $article->files()
                 ->where('name', 'NOT LIKE', '%_MOD.pdf')
-                ->oldest() // Obtiene el más antiguo (el original)
+                ->oldest()
                 ->first();
         }
 
-        // 3. Generamos la URL firmada solo si encontramos un archivo
         $filePath = null;
         $fileName = null;
         if ($fileToShow) {
-            // Usamos tu método privado getFile()
             $filePath = $this->getFile($fileToShow);
             $fileName = $fileToShow->name;
         }
@@ -353,7 +376,7 @@ class ArticleController extends Controller
             'fileName' => $fileName,
             'articleStatuses' => ArticleStatus::orderBy('id')->get(),
             'editors' => $editors,
-            'reviewers' => $reviewers, // Se envía la lista ya filtrada
+            'reviewers' => $reviewers,
             'criteria' => Criterion::orderBy('id')->get(),
             'user' => User::with('roles')->find(Auth::id()),
             'areas' => KnowledgeArea::orderBy('name')->get(),
@@ -365,9 +388,6 @@ class ArticleController extends Controller
         ]);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
     public function edit(Article $article)
     {
         $user = User::with('roles')->find(Auth::id());
@@ -393,7 +413,7 @@ class ArticleController extends Controller
 
         $reviewersQuery = User::with('knowledgeArea.parent')
             ->role(3)
-            ->orderBy('name'); // <- aquí se ordena alfabéticamente
+            ->orderBy('name');
 
         if ($assignedEditorId) {
             $reviewersQuery->where('id', '!=', $assignedEditorId);
@@ -425,19 +445,16 @@ class ArticleController extends Controller
             'areas' => KnowledgeArea::orderBy('name')->get(),
             'institutions' => $institutions,
             'editors' => $editors,
-            'reviewers' => $reviewers, // Se envía la lista ya filtrada
+            'reviewers' => $reviewers,
             'routeName' => $this->routeName,
         ]);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
     public function update(UpdateArticleRequest $request, Article $article)
     {
         try {
             $fields = $request->validated();
-            $fields['article_status_id'] = 6; // se reinicia el proceso
+            $fields['article_status_id'] = 6;
             $article->update($fields);
             $this->updateFile($request, $article);
             $this->updateAuthors($request, $article->id);
@@ -447,18 +464,13 @@ class ArticleController extends Controller
             return redirect()->route("{$this->routeName}index")->with('success', 'Artículo modificado con éxito!');
         } catch (\Exception $e) {
             Log::error('Error al almacenar la articulo: ' . $e->getMessage());
-
             return redirect()->route("{$this->routeName}index")->with('error', 'Ocurrio un error al modificar el artículo!');
         }
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
     public function destroy(Article $article)
     {
         $article->delete();
-
         return redirect()->route("{$this->routeName}index")->with('success', 'Artículo eliminado con éxito');
     }
 
@@ -469,11 +481,9 @@ class ArticleController extends Controller
         $fields = $request->validated();
         $fields['editor_id'] = Auth::id();
         $article->update($fields);
-        if ($request->article_status_id === 3) { // aceptado con observaciones, se reinicia el proceso
+        if ($request->article_status_id === 3) {
             if ($article->articleReviews) {
                 foreach ($article->articleReviews as $articleReview) {
-                    // $articleReview->update(['comment' => null, 'article_status_id' => null]);
-                    // $articleReview->criteria()->detach();
                     $articleReview->delete();
                 }
             }
@@ -496,43 +506,27 @@ class ArticleController extends Controller
             return redirect()->route($routeName)->with('success', $successMessage);
         }
         return redirect()->route("{$this->routeName}index")->with('success', $successMessage);
-        //redirect()->back()->with('success', 'Artículo evaluado con éxito!');
-        //return redirect()->route("{$this->routeName}index")->with('success', 'Artículo evaluado con éxito');
     }
 
-    /**
-     * Obtiene todos los autores de un artículo para el reconocimiento grupal.
-     *
-     * @param  \App\Models\Article  $article
-     * @return \Illuminate\Http\JsonResponse
-     */
     public function getArticleAuthors(Article $article)
     {
-        // 1. Autorización (Igual que antes)
         try {
             $this->authorize('view', $article);
         } catch (\Exception $e) {
             return response()->json(['error' => 'No autorizado para ver este artículo.'], 403);
         }
 
-        // 2. Cargar relaciones
-        // Agregamos 'postulant' para traer al dueño del artículo
         $article->load('authors', 'articleType', 'knowledgeArea', 'postulant');
 
-        // 3. Lógica para AUTORES (Reconocimiento Grupal) 
-        // Aquí sí usas prefix, name y surname porque viene de la tabla 'authors'
         $formattedAuthors = $article->authors->map(function ($author) {
             return trim($author->prefix . ' ' . $author->name . ' ' . $author->surname);
         });
 
-        // 4. Lógica para POSTULANTE (Reconocimiento Personal) 
-        // Verificamos si existe el postulante y tomamos solo el campo 'name'
         $postulantName = $article->postulant ? $article->postulant->name : 'Usuario Desconocido';
 
-        // 5. Retornar todo junto
         return response()->json([
-            'authors'             => $formattedAuthors,   // Array para el grupal
-            'postulant_name'      => $postulantName,      // String para el personal (Nombre del dueño)
+            'authors'             => $formattedAuthors,
+            'postulant_name'      => $postulantName,
             'article_type_name'   => optional($article->articleType)->name,
             'knowledge_area_name' => optional($article->knowledgeArea)->name,
             'article_type_id'     => $article->article_type_id,
@@ -548,21 +542,16 @@ class ArticleController extends Controller
             $varKEY = 'VIICyT/VIICyT.key';
             $keyPasswd = 'viicyt2024';
 
-            // obtener los archivos
             $dataCER = Storage::disk('public')->get($varCER);
             $dataKEY = Storage::disk('public')->get($varKEY);
 
-            // Obtener la clave privada
             $resKEY = openssl_pkey_get_private($dataKEY, $keyPasswd);
 
-            // Preparar el string para la firma
             $string = '||' . $article->id . '||' . $article->title . '||';
             $stringMD5 = md5($string);
 
-            // Encriptar el string MD5
             $success = openssl_private_encrypt($stringMD5, $encrypted_string, $resKEY);
 
-            // Codificar en Base64
             $str_b64 = base64_encode($encrypted_string);
 
             return response()->json(['signedText' => $str_b64]);
@@ -606,7 +595,6 @@ class ArticleController extends Controller
         try {
             DB::beginTransaction();
 
-            // 1. Crear el registro en BD primero (con datos temporales)
             $newFileRecord = $article->files()->create([
                 'name' => 'TEMP_STORE',
                 'path' => 'TEMP_STORE',
@@ -614,47 +602,36 @@ class ArticleController extends Controller
                 'mime_type' => $fileStorage->getMimeType(),
             ]);
 
-            // 2. Obtener el ID atómico de la BD
             $newFileId = $newFileRecord->id;
             $newPrefixedName = $newFileId . '-' . $nombre_archivo;
             $newPath = $this->storage_path . '/' . $newPrefixedName;
 
-            // 3. Guardar el archivo físico
             if (!$fileStorage->storeAs($this->storage_path, $newPrefixedName, 'private')) {
                 throw new \Exception("Fallo al guardar el archivo en storage (storeFile).");
             }
 
-            // 4. Actualizar el registro de la BD con los datos correctos
             $newFileRecord->name = $newPrefixedName;
             $newFileRecord->path = $newPath;
             $newFileRecord->save();
 
-            // 5. Confirmar transacción
             DB::commit();
         } catch (\Exception $e) {
-            // 6. Algo salió mal, revertir todo
             DB::rollBack();
 
-            // Si el archivo se guardó pero la BD falló, borrar el archivo huérfano
             if ($newPath && Storage::disk('private')->exists($newPath)) {
                 Storage::disk('private')->delete($newPath);
             }
             Log::error("Error en storeFile (transacción): " . $e->getMessage());
-            // Relanzar la excepción para que el controlador 'store' falle
             throw $e;
         }
     }
 
-    /**
-     * updateFile: MODIFICADO para ser transaccional y evitar 'race conditions'
-     */
     private function updateFile(Request $request, Article $article)
     {
         if (!$request->hasFile('file')) {
             return;
         }
 
-        // --- 1. Obtener nombre base (operación de solo lectura, segura) ---
         $originalFileRecord = $article->files()->orderBy('created_at', 'asc')->first();
 
         if (!$originalFileRecord) {
@@ -674,13 +651,11 @@ class ArticleController extends Controller
 
         $baseName = pathinfo($baseNameWithExtension, PATHINFO_FILENAME);
 
-        // Bucle de limpieza para quitar sufijos _MOD
         while (str_ends_with(strtoupper($baseName), '_MOD')) {
             $baseName = substr($baseName, 0, -4);
         }
 
         $newModBaseName = $baseName . '_MOD.pdf';
-        // --- Fin de obtener nombre base ---
 
         $fileStorage = $request->file('file');
         $newPath = null;
@@ -688,23 +663,19 @@ class ArticleController extends Controller
         $newFileRecord = null;
 
         try {
-            // 2. Iniciar la transacción
             DB::beginTransaction();
 
-            // 3. Buscar y eliminar mods anteriores
-            // ¡Importante! Usamos withTrashed() para encontrar también los soft-deleted
             $previousModFiles = $article->files()
-                ->withTrashed() // <-- AÑADIR ESTO
+                ->withTrashed()
                 ->where('name', 'LIKE', '%_MOD.pdf')
                 ->lockForUpdate()
                 ->get();
 
             foreach ($previousModFiles as $fileToDelete) {
                 Storage::disk('private')->delete($fileToDelete->path);
-                $fileToDelete->forceDelete(); // <-- ESTE ES EL CAMBIO CLAVE
+                $fileToDelete->forceDelete();
             }
 
-            // 4. Crear el *nuevo* registro en la BD (con datos temporales)
             $newFileRecord = $article->files()->create([
                 'name' => 'TEMP_UPDATE',
                 'path' => 'TEMP_UPDATE',
@@ -712,33 +683,26 @@ class ArticleController extends Controller
                 'mime_type' => $fileStorage->getMimeType(),
             ]);
 
-            // 5. Obtener el ID atómico de la BD
             $newFileId = $newFileRecord->id;
             $newPrefixedName = $newFileId . '-' . $newModBaseName;
             $newPath = $this->storage_path . '/' . $newPrefixedName;
 
-            // 6. Guardar el archivo físico
             if (!$fileStorage->storeAs($this->storage_path, $newPrefixedName, 'private')) {
                 throw new \Exception("Fallo al guardar el archivo en storage (updateFile).");
             }
 
-            // 7. Actualizar el registro de la BD con los datos correctos
             $newFileRecord->name = $newPrefixedName;
             $newFileRecord->path = $newPath;
             $newFileRecord->save();
 
-            // 8. Confirmar transacción
             DB::commit();
         } catch (\Exception $e) {
-            // 9. Algo salió mal, revertir todo
             DB::rollBack();
 
-            // Si el archivo se guardó pero la BD falló, borrar el archivo huérfano
             if ($newPath && Storage::disk('private')->exists($newPath)) {
                 Storage::disk('private')->delete($newPath);
             }
             Log::error("Error en updateFile (transacción): " . $e->getMessage());
-            // Relanzar la excepción para que el controlador 'update' falle
             throw $e;
         }
     }
@@ -764,7 +728,7 @@ class ArticleController extends Controller
     {
         if ($request->has('authors')) {
             foreach ($request->authors as $item) {
-                if (isset($item['id'])) { // significa que tiene id, es existente
+                if (isset($item['id'])) {
                     $author = Author::findOrFail($item['id']);
                     Log::error('author editado: ' . $item['id']);
                     $author->update([
@@ -776,7 +740,7 @@ class ArticleController extends Controller
                         'article_id' => $id,
                         'is_corresponding' => $item['is_corresponding'] ?? false,
                     ]);
-                } else { // Es un nuevo autor
+                } else {
                     Log::error('author creado: ' . $item['name']);
                     Author::create([
                         'prefix' => $item['prefix'],
@@ -796,6 +760,9 @@ class ArticleController extends Controller
     {
         $user = User::findOrFail(Auth::id());
         $roleNames = $user->roles->pluck('name')->map(fn($r) => (string) $r)->toArray();
+
+        $isSuperAdmin = in_array('SuperAdmin', $roleNames, true) || in_array('Super Admin', $roleNames, true);
+        $isAdmin      = in_array('Admin', $roleNames, true);
 
         $getTypeIdsByKeywords = function (array $keywords) {
             $q = ArticleType::query();
@@ -818,7 +785,7 @@ class ArticleController extends Controller
                 Log::warning('Admin-Revista export: no se hallaron tipos de artículo con keywords de Revista; exportará todo como fallback.');
                 $typeIds = [];
             }
-        } elseif (in_array('Admin', $roleNames, true)) {
+        } elseif ($isAdmin && !$isSuperAdmin) {
             $typeIds = $getTypeIdsByKeywords([
                 'Congreso',
                 'Artículo Congreso',
@@ -833,7 +800,55 @@ class ArticleController extends Controller
             }
         }
 
-        // Usar la clase ArticlesExport con los typeIds
-        return Excel::download(new ArticlesExport($typeIds), 'articulos.xlsx');
+        // Filtros adicionales para Admin (convocatoria + institución)
+        $filters = [];
+        if ($isAdmin && !$isSuperAdmin) {
+            if (!empty($user->call_id)) {
+                $filters['call_id'] = $user->call_id;
+            }
+            if (!empty($user->institution_id)) {
+                $filters['institution_id'] = $user->institution_id;
+            }
+        }
+
+        return Excel::download(new ArticlesExport($typeIds, $filters), 'articulos.xlsx');
+    }
+    public function getCatalogsByCall(Call $call)
+    {
+        // 1. Obtenemos la institución de la convocatoria seleccionada
+        // (Asegúrate de que el modelo Call tenga la columna institution_id)
+        $institutionId = $call->institution_id;
+
+        // 1. Tipos de Artículo FILTRADOS
+        $articleTypes = ArticleType::select('id', 'name')
+            ->whereHas('articles', function ($query) use ($call) {
+                $query->where('call_id', $call->id);
+            })
+            ->orderBy('name')
+            ->get();
+
+        // 3. Áreas (Programas)
+        // Si la convocatoria tiene institución, filtramos por ella. Si no, traemos las globales.
+        $queryAreas = KnowledgeArea::whereNull('parent_id');
+
+        if ($institutionId) {
+            $queryAreas->where('institution_id', $institutionId);
+        }
+
+        $areas = $queryAreas->select('id', 'name')->orderBy('name')->get();
+
+        // 4. Subáreas (Áreas Priorizadas) basadas en las áreas encontradas
+        $areaIds = $areas->pluck('id');
+
+        $subAreas = KnowledgeArea::whereIn('parent_id', $areaIds)
+            ->select('id', 'name', 'parent_id')
+            ->orderBy('name')
+            ->get();
+
+        return response()->json([
+            'articleTypes' => $articleTypes,
+            'areas' => $areas,
+            'subAreas' => $subAreas,
+        ]);
     }
 }

@@ -1,18 +1,11 @@
 <script setup>
 import { Head, Link, useForm } from "@inertiajs/vue3";
-import {
-  mdiAccount,
-  mdiAsterisk,
-  mdiEmail,
-  mdiMagnify,
-  mdiEye,
-  mdiEyeOff,
-} from "@mdi/js";
+import { mdiMagnify, mdiEye, mdiEyeOff } from "@mdi/js";
 import LayoutGuest from "@/Layouts/LayoutGuest.vue";
 import BaseIcon from "@/Components/BaseIcon.vue";
 import FormValidationErrors from "@/Components/FormValidationErrors.vue";
 import JetInputError from "@/Components/InputError.vue";
-import { watch, ref } from "vue";
+import { watch, ref, computed } from "vue"; // Agregamos computed
 import axios from "axios";
 import Loading from "vue-loading-overlay";
 import "vue-loading-overlay/dist/css/index.css";
@@ -23,17 +16,20 @@ import HeadLogo from "@/Components/HeadLogo.vue";
 const props = defineProps({
   areas: { type: Object, required: true, default: {} },
   call_id: { type: String, default: null },
-  selected_call: { type: Object, default: null }, // 👈 Recibimos los datos de la convocatoria
+  selected_call: { type: Object, default: null }, 
+  invitation: { type: Object, default: null }, // <-- Nueva prop
 });
 
-// Datos de áreas
+// Variable para saber si venimos de una invitación
+const hasInvitation = computed(() => !!props.invitation);
+
 const areasData = props.areas.filter((area) => area.parent_id === null) ?? [];
 const subareasData = ref([]);
 
-// Roles
 const roles = [
   'Postulante', 'Revisor', 'Editor', 'Moderador',
-  'Conferencista', 'Tallerista', 'Staff'
+  'Conferencista', 'Tallerista', 'Staff',
+  'Admin-Revista', 'Asistente', 'Finanzas'   // <-- nuevos
 ];
 
 const form = useForm({
@@ -43,11 +39,12 @@ const form = useForm({
   password: null,
   password_confirmation: null,
   knowledge_area_id: null,
-  institution_id: null,
+ // Usamos Optional Chaining (?.) para evitar errores si la relación no viene
+  institution_id: props.invitation?.institution_id || null,
   selectedArea: null,
-  role: 'Postulante',
-  role_name: 'Postulante',
-  call_id: props.call_id || null, // 👈 Guardamos el ID en el formulario
+  role: props.invitation?.role?.name || 'Postulante', 
+  call_id: props.invitation?.call_id || props.call_id, 
+  invite_token: props.invitation?.token || null, 
 });
 
 const isLoading = ref(false);
@@ -55,12 +52,14 @@ const showPassword = ref(false);
 const showPasswordConfirm = ref(false);
 
 // --- LÓGICA DE BÚSQUEDA DE INSTITUCIONES ---
-const searchInstitution = ref("");
+// Si hay invitación, prellenamos el buscador con el nombre de la institución
+const searchInstitution = ref(props.invitation ? props.invitation.institution.name : "");
 const showInstitutionDropdown = ref(false);
 const results = ref([]);
 let searchTimeout = null;
 
 const searchInstitutions = (query) => {
+  if (hasInvitation.value) return; // Si hay invitación, no buscamos
   if (searchTimeout) clearTimeout(searchTimeout);
   if (!query || query.length < 2) {
     results.value = [];
@@ -76,6 +75,7 @@ const searchInstitutions = (query) => {
 };
 
 watch(searchInstitution, (newVal) => {
+  if (hasInvitation.value) return; // Si hay invitación, no hacemos nada
   const currentSelected = results.value.find(i => i.id === form.institution_id);
   if (currentSelected && currentSelected.name !== newVal) {
     form.institution_id = null;
@@ -90,18 +90,20 @@ watch(searchInstitution, (newVal) => {
 });
 
 const selectInstitution = (institution) => {
+  if (hasInvitation.value) return;
   form.institution_id = institution.id;
   searchInstitution.value = institution.name;
   showInstitutionDropdown.value = false;
 };
 
 const hideInstitutionDropdown = () => {
+  if (hasInvitation.value) return;
   setTimeout(() => { showInstitutionDropdown.value = false; }, 150);
 };
-// ---------------------------------------------
 
 const submit = () => {
-  if (!form.institution_id) {
+  // Solo validamos la institución si NO hay invitación
+  if (!hasInvitation.value && !form.institution_id) {
     Swal.fire({ title: "Atención", text: "Debes seleccionar una institución de la lista", icon: "warning", confirmButtonColor: "#1B396A" });
     return;
   }
@@ -157,20 +159,21 @@ watch(() => form.selectedArea, filterAreas);
           <p class="text-xs text-gray-500 mt-1 text-center">Ingresa tus datos para registrarte en el evento</p>
         </div>
 
-        <!-- 👇 BANNER DE LA CONVOCATORIA SELECCIONADA 👇 -->
-        <div v-if="selected_call" class="mx-6 mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-start gap-3">
+        <!-- BANNER DE LA CONVOCATORIA (Soporta invitación o URL directa) -->
+        <div v-if="selected_call || (invitation && invitation.call)" class="mx-6 mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-start gap-3">
           <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-blue-600 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
           <div>
             <p class="text-xs font-bold text-blue-800">Registrándote a la convocatoria:</p>
-            <p class="text-sm font-semibold text-blue-900">{{ selected_call.title }}</p>
+            <p class="text-sm font-semibold text-blue-900">
+              {{ invitation?.call?.name || selected_call?.title || selected_call?.name }}
+            </p>
           </div>
         </div>
 
         <form @submit.prevent="submit" class="p-6 space-y-4 relative z-10 bg-white">
           <FormValidationErrors />
-          <!-- ... (RESTRO DEL FORMULARIO INTACTO) ... -->
           
           <div>
             <label class="block text-xs font-bold text-gray-700 mb-1">CURP:</label>
@@ -220,18 +223,33 @@ watch(() => form.selectedArea, filterAreas);
             </div>
           </div>
 
+          <!-- INSTITUCIÓN (Bloqueada si hay invitación) -->
           <div class="relative">
             <label class="block text-xs font-bold text-gray-700 mb-1">Institución de Procedencia:</label>
-            <div class="bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
-              <input v-model="searchInstitution" type="text" placeholder="Escribe el nombre de tu institución..." class="w-full bg-transparent border-none text-gray-700 text-sm focus:ring-0 p-2 block" @focus="showInstitutionDropdown = true" @blur="hideInstitutionDropdown" autocomplete="off" required />
+            <div :class="['border rounded-lg overflow-hidden', hasInvitation ? 'bg-gray-200 border-gray-300' : 'bg-gray-50 border-gray-200']">
+              <input 
+                v-model="searchInstitution" 
+                type="text" 
+                placeholder="Escribe el nombre de tu institución..." 
+                :disabled="hasInvitation"
+                :class="['w-full bg-transparent border-none text-sm focus:ring-0 p-2 block', hasInvitation ? 'text-gray-500 cursor-not-allowed' : 'text-gray-700']" 
+                @focus="showInstitutionDropdown = true" 
+                @blur="hideInstitutionDropdown" 
+                autocomplete="off" 
+                required 
+              />
             </div>
+            
             <input type="hidden" v-model="form.institution_id" required>
-            <ul v-if="showInstitutionDropdown && (results.length > 0 || searchInstitution.length >= 2)" class="absolute z-50 w-full bg-white border border-gray-200 mt-1 rounded-lg shadow-lg max-h-48 overflow-y-auto">
+            
+            <!-- Dropdown solo visible si NO hay invitación -->
+            <ul v-if="!hasInvitation && showInstitutionDropdown && (results.length > 0 || searchInstitution.length >= 2)" class="absolute z-50 w-full bg-white border border-gray-200 mt-1 rounded-lg shadow-lg max-h-48 overflow-y-auto">
               <li v-for="inst in results" :key="inst.id" @mousedown.prevent="selectInstitution(inst)" class="cursor-pointer p-2 hover:bg-gray-100 text-sm text-gray-700 transition-colors border-b border-gray-50 last:border-0">
                 {{ inst.name }}
               </li>
               <li v-if="results.length === 0 && searchInstitution.length >= 2" class="p-2 text-sm text-gray-500 text-center">No se encontraron resultados</li>
             </ul>
+            <p v-if="hasInvitation" class="text-[11px] text-blue-600 mt-1">La institución ha sido predefinida por tu invitación.</p>
             <JetInputError class="mt-1" :message="form.errors.institution_id" />
           </div>
 
@@ -254,13 +272,26 @@ watch(() => form.selectedArea, filterAreas);
             </div>
           </div>
 
+          <!-- ROLES (Bloqueados si hay invitación) -->
           <div class="pt-1">
             <label class="block text-xs font-bold text-gray-700 mb-2">¿Cuál será tu participación?</label>
             <div class="flex flex-wrap gap-1.5">
-              <button type="button" v-for="roleOption in roles" :key="roleOption" @click="form.role = roleOption" :class="['px-2.5 py-1 rounded-md text-[11px] font-bold transition-all border', form.role === roleOption ? 'bg-[#1B396A] text-white border-[#1B396A] shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100']">
+              <button 
+                type="button" 
+                v-for="roleOption in roles" 
+                :key="roleOption" 
+                @click="!hasInvitation ? form.role = roleOption : null" 
+                :disabled="hasInvitation && form.role !== roleOption"
+                :class="[
+                  'px-2.5 py-1 rounded-md text-[11px] font-bold transition-all border', 
+                  form.role === roleOption ? 'bg-[#1B396A] text-white border-[#1B396A] shadow-sm' : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100',
+                  hasInvitation && form.role !== roleOption ? 'opacity-40 cursor-not-allowed' : ''
+                ]"
+              >
                 {{ roleOption }}
               </button>
             </div>
+            <p v-if="hasInvitation" class="text-[11px] text-blue-600 mt-1">Tu rol ha sido predefinido por la invitación.</p>
             <JetInputError class="mt-1" :message="form.errors.role" />
           </div>
 

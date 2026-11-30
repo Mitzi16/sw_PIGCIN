@@ -4,7 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use PhpParser\Node\Expr\Cast\Bool_;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany; // 👈 IMPORTACIÓN AGREGADA
 
 class Call extends Model
 {
@@ -20,6 +20,7 @@ class Call extends Model
         'url',
         'status',
         'institution_id',
+        'pdf_path',
 
         // Nuevos campos
         'publication_start',
@@ -32,7 +33,6 @@ class Call extends Model
         'evaluation_end',
         'results_start',
         'results_end',
-        'institution_id',
     ];
 
     protected $casts = [
@@ -65,15 +65,39 @@ class Call extends Model
         return $this->morphMany(File::class, 'fileable');
     }
 
-    // En app/Models/Call.php
+    public function users()
+    {
+        return $this->belongsToMany(User::class)
+            ->withPivot('status') 
+            ->withTimestamps();
+    }
+
+    // 👇 NUEVAS RELACIONES AGREGADAS AQUÍ 👇
+
+    /**
+     * Relación con los Tipos de Artículo asignados a esta convocatoria.
+     * NOTA: Cambia 'article_type_call' si tu tabla pivote se llama diferente.
+     */
+    public function articleTypes(): BelongsToMany
+    {
+        return $this->belongsToMany(ArticleType::class, 'article_type_call');
+    }
+
+    /**
+     * Relación con las Áreas/Programas asignados a esta convocatoria.
+     * NOTA: Cambia 'call_knowledge_area' si tu tabla pivote se llama diferente.
+     */
+    public function knowledgeAreas(): BelongsToMany
+    {
+        return $this->belongsToMany(KnowledgeArea::class, 'call_knowledge_area');
+    }
+
     public function transform()
     {
-        // Buscamos cualquier archivo que contenga 'pdf' en su mime_type
         $pdf = $this->files->first(function ($file) {
             return str_contains($file->mime_type, 'pdf');
         });
 
-        // Buscamos cualquier archivo que contenga 'image' en su mime_type
         $image = $this->files->first(function ($file) {
             return str_contains($file->mime_type, 'image');
         });
@@ -86,9 +110,8 @@ class Call extends Model
             'end_date' => $this->end_date ? \Carbon\Carbon::parse($this->end_date)->format('Y-m-d') : null,
             'status' => $this->status,
             'url' => $this->url,
-            'type' => 'CONVOCATORIA', // O el tipo que uses
+            'type' => 'CONVOCATORIA',
 
-            // Enviamos los objetos completos
             'file' => $pdf ? [
                 'id' => $pdf->id,
                 'name' => $pdf->name,

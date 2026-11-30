@@ -40,8 +40,12 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+        'admin' => [
+            'driver' => 'session',
+            'provider' => 'users', // o 'admins' si usas otra tabla
+            'cookie' => 'admin_session', // 👈 clave para aislar la sesión
+        ],
     ],
-
     /*
     |--------------------------------------------------------------------------
     | User Providers

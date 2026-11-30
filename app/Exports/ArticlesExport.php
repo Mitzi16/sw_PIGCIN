@@ -11,9 +11,12 @@ class ArticlesExport implements FromQuery, WithHeadings, WithMapping
 {
     protected array $typeIds;
 
-    public function __construct(array $typeIds = [])
+    protected array $filters;
+
+    public function __construct(array $typeIds = [], array $filters = [])
     {
         $this->typeIds = $typeIds;
+        $this->filters = $filters;
     }
 
     public function query()
@@ -31,6 +34,18 @@ class ArticlesExport implements FromQuery, WithHeadings, WithMapping
 
         if (!empty($this->typeIds)) {
             $query->whereIn('article_type_id', $this->typeIds);
+        }
+
+        // 👇 Filtros por rol (Admin: convocatoria + institución)
+        if (!empty($this->filters['call_id'])) {
+            $query->where('call_id', $this->filters['call_id']);
+        }
+
+        // ✅ Correcto
+        if (!empty($this->filters['institution_id'])) {
+            $query->whereHas('authors', function ($q) {
+                $q->where('institution_id', $this->filters['institution_id']);
+            });
         }
 
         return $query;

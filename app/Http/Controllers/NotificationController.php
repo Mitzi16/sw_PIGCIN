@@ -119,19 +119,19 @@ class NotificationController extends Controller
         }
     }
 
-    public function getUserNotifications()
+    public function getUserNotifications(Request $request)
     {
         $user = Auth::user();
 
         // Obtenemos las notificaciones. 
         // Puedes usar ->unreadNotifications para solo las no leídas
         // O ->notifications para todas (leídas y no leídas)
-        $notifications = $user->notifications()->latest()->take(20)->get();
+       $notifications = $request->user()->notifications()->take(20)->get();
 
         // Opcional: Marcar como leídas apenas se recuperan (depende de tu lógica)
         // $user->unreadNotifications->markAsRead();
 
-        return response()->json([
+         return response()->json([
             'notifications' => $notifications
         ]);
     }

@@ -11,10 +11,8 @@ class AdminAssignmentController extends Controller
 {
     public function index()
     {
-        // Trae a los usuarios con rol 'Admin' o 'Admin-Revista'
-        $admins = User::role(['Admin', 'Admin-Revista', 'Super Admin'])
-            ->with('institution')
-            ->get();
+        // Quitamos 'Admin-Revista' porque no existe en tu BD
+        $admins = User::with(['institution', 'calls'])->get();
 
         return Inertia::render('AdminAssignments/Index', [
             'admins' => $admins
@@ -23,14 +21,14 @@ class AdminAssignmentController extends Controller
 
     public function create()
     {
-        // Solo traemos los usuarios que tengan el rol de Admin
-        $admins = User::role('Admin')->with('institution')->get();
+        $admins = User::role(['Admin'])
+            ->with('institution')
+            ->get();
 
-        return Inertia::render('AdminAssignments/Create', [
-            'admins' => $admins,
+        return Inertia::render('AdminAssignments/Index', [
+            'admins' => $admins
         ]);
     }
-
     // Esta es la función que busca las convocatorias por institución
     public function getUserCalls(User $user)
     {

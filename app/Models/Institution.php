@@ -9,13 +9,14 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 class Institution extends Model
 {
     use HasFactory, SoftDeletes;
+    
     protected $table = 'institutions';
 
     protected $fillable = [
         'name',
         'status',
         'state_id',
-        'country_id', //mala practica
+        'country_id',
     ];
 
     public function calls()
@@ -41,5 +42,16 @@ class Institution extends Model
     public function users()
     {
         return $this->hasMany(User::class);
+    }
+
+    // 👇 AGREGA ESTAS DOS RELACIONES 👇
+    public function knowledgeAreas()
+    {
+        return $this->hasMany(KnowledgeArea::class);
+    }
+
+    public function articleTypes()
+    {
+        return $this->hasMany(ArticleType::class);
     }
 }

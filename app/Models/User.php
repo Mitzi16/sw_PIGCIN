@@ -7,7 +7,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Collection;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -17,19 +16,11 @@ class User extends Authenticatable implements MustVerifyEmail
 {
     use HasApiTokens;
     use HasFactory;
-    // use HasProfilePhoto;
     use Notifiable;
-    // use TwoFactorAuthenticatable;
     use HasRoles;
 
-    /**
-     * The attributes that are mass assignable.
-     *
-     * @var array<int, string>
-     */
     protected $table = 'users';
 
-    // 👇 AGREGA ESTA LÍNEA PARA EVITAR ERRORES CON SPATIE
     protected $guard_name = 'web';
 
     protected $fillable = [
@@ -41,21 +32,11 @@ class User extends Authenticatable implements MustVerifyEmail
         'reconocimiento_habilitado'
     ];
 
-    /**
-     * The attributes that should be hidden for serialization.
-     *
-     * @var array<int, string>
-     */
     protected $hidden = [
         'password',
         'remember_token',
     ];
 
-    /**
-     * The attributes that should be cast.
-     *
-     * @var array<string, string>
-     */
     protected $casts = [
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
@@ -66,8 +47,8 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function isSuperAdmin(): bool
     {
-        // 👇 CORREGIDO: Ahora valida con Spatie en lugar de devolver false
-        return $this->hasRole('superadmin') || $this->hasRole('Super Admin');
+        // 👇 CORREGIDO: Ahora busca 'SuperAdmin' y 'Admin' que es como están en tu Seeder
+        return $this->hasRole('SuperAdmin') || $this->hasRole('Admin');
     }
 
     public function getRolesArray(): Collection
@@ -90,9 +71,6 @@ class User extends Authenticatable implements MustVerifyEmail
         return $roleName ? $this->hasRole($roleName) : false;
     }
 
-    /**
-     * Forzar el guard por defecto para Spatie
-     */
     public function getDefaultGuardName(): string
     {
         return 'web';
@@ -120,7 +98,7 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function mainArea()
     {
-        return $this->knowledgeArea?->parent ?? $this->knowledgeArea; // esto te da el área principal si el user está en subárea
+        return $this->knowledgeArea?->parent ?? $this->knowledgeArea; 
     }
 
     public function subArea()
@@ -148,7 +126,6 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Article::class, 'postulant_id');
     }
 
-    // Un revisor (usuario) puede tener muchas evaluaciones
     public function evaluations()
     {
         return $this->hasMany(ArticleEvaluation::class, 'user_id');
@@ -162,6 +139,8 @@ class User extends Authenticatable implements MustVerifyEmail
     // 👇 RELACIÓN PARA LAS CONVOCATORIAS
     public function calls()
     {
-        return $this->belongsToMany(Call::class)->withTimestamps();
+        return $this->belongsToMany(Call::class)
+                    ->withPivot('status') 
+                    ->withTimestamps();
     }
 }

@@ -3,37 +3,39 @@
 namespace App\Exports;
 
 use App\Models\ArticleType;
-use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 
-class ArticleTypeExport implements FromCollection, WithHeadings, WithMapping
+class ArticleTypeExport implements FromQuery, WithHeadings, WithMapping
 {
-    /**
-     * @return \Illuminate\Support\Collection
-     */
-    public function collection()
+    protected $institutionId;
+
+    public function __construct($institutionId = null)
     {
-        return ArticleType::all();
+        $this->institutionId = $institutionId;
     }
 
-    /**
-     * Encabezados de las columnas
-     */
+    public function query()
+    {
+        $query = ArticleType::query();
+        if ($this->institutionId) {
+            $query->where('institution_id', $this->institutionId);
+        }
+        return $query;
+    }
+
     public function headings(): array
     {
-        return [
-            'Tipo de Artículo',
-        ];
+        return ['ID', 'Nombre del Tipo', 'Creado el'];
     }
 
-    /**
-     * Mapea cada fila exportada
-     */
-    public function map($articleType): array
+    public function map($row): array
     {
         return [
-            $articleType->name,
+            $row->id,
+            $row->name,
+            $row->created_at->format('d/m/Y H:i A'),
         ];
     }
 }
