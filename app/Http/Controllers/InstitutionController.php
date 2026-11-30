@@ -150,20 +150,18 @@ class InstitutionController extends Controller
         return Excel::download(new InstitutionExport(), 'institutions.xlsx');
     }
 
-    public function filter(Request $request) 
-{
-    // Extraemos el término de búsqueda del query string (?search=...)
-    $search = $request->input('search');
+    public function filter(Request $request)
+    {
+        $search = $request->input('search');
 
-    // Si el parámetro viene vacío, devolvemos un array vacío
-    if (empty($search)) {
-        return response()->json([]);
+        if (empty($search)) {
+            return response()->json([]);
+        }
+
+        return Institution::query()
+            ->where('name', 'LIKE', "%{$search}%")
+            ->orderBy('name')
+            ->limit(15)
+            ->get(['id', 'name']);
     }
-
-    return Institution::query()
-        ->where('name', 'LIKE', "%{$search}%")
-        ->orderBy('name')
-        ->limit(15)
-        ->get(['id', 'name']);
-}
 }
