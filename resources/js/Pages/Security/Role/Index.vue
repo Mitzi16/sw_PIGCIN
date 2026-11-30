@@ -32,9 +32,9 @@ const props = defineProps({
 });
 
 // --- ESTADO ---
-const search = ref(props.filters.search || "");
+const search = ref(props.filters?.search || "");
 const isLoading = ref(false);
-const order = ref(props.records.order ?? "created_at");
+const order = ref(props.records?.order ?? "created_at");
 const sortDirection = ref(props.direction ?? "asc");
 
 const isFilterOpen = ref(false);
@@ -264,8 +264,9 @@ const getPaginatorLabel = (label) => {
                   <td class="px-4 py-4 text-center text-[#15396F]">
                     <svg class="w-5 h-5 mx-auto" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/></svg>
                   </td>
-                  <td class="px-4 py-4 text-gray-800 font-medium border-l border-gray-100">{{ limitText(item.name, 45) }}</td>
-                  <td class="px-4 py-4 text-gray-600 border-l border-gray-100">{{ limitText(item.description, 50) }}</td>
+                  <!-- PROTECCIÓN CON || '' AQUÍ -->
+                  <td class="px-4 py-4 text-gray-800 font-medium border-l border-gray-100">{{ limitText(item.name || '', 45) }}</td>
+                  <td class="px-4 py-4 text-gray-600 border-l border-gray-100">{{ limitText(item.description || '', 50) }}</td>
                   <td class="px-4 py-4 border-l border-gray-100">
                     <div class="flex justify-center gap-2">
                       <Link :href="route(`${routeName}edit`, item.id)" class="bg-[#0d6efd] hover:bg-blue-700 text-white p-2 rounded-lg shadow-sm transition-colors" title="Editar">

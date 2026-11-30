@@ -11,6 +11,7 @@ use Spatie\Permission\Models\Role;
 use Inertia\Inertia;
 use Inertia\Response;
 use Illuminate\Support\Facades\Cache;
+
 class RoleController extends Controller
 {
     protected string $routeName;
@@ -28,6 +29,7 @@ class RoleController extends Controller
         $this->middleware("permission:{$this->module}.update")->only(['update', 'edit']);
         $this->middleware("permission:{$this->module}.delete")->only(['destroy']);
     }
+    
     /**
      * Display a listing of the resource.
      */
@@ -38,7 +40,6 @@ class RoleController extends Controller
 
         $records = $this->model->query()->when($request->search, function ($query, $search) {
             if ($search != '') {
-
                 $query->where('name', 'LIKE', '%' . $search . '%')
                     ->orWhere('description', 'LIKE', '%' . $search . '%');
             }
@@ -47,8 +48,8 @@ class RoleController extends Controller
         $records = $records->orderBy($order, $direction)->paginate(8)->withQueryString()->through(
             fn ($zone) => [
                 'id' => $zone->id,
-                'name' => $zone->name,
-                'description' => $zone->description
+                'name' => $zone->name ?? '', // Protección contra valores null
+                'description' => $zone->description ?? '' // Protección contra valores null
             ]
         );
 
@@ -57,7 +58,7 @@ class RoleController extends Controller
             'records'        => $records,
             'routeName'      => $this->routeName,
             'search'         => $request->search ?? '',
-            'direction'     => $direction
+            'direction'      => $direction
         ]);
     }
 
