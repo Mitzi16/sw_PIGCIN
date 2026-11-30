@@ -4,7 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany; // 👈 IMPORTACIÓN AGREGADA
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\BelongsTo; // 👈 Importación necesaria
 
 class Call extends Model
 {
@@ -21,6 +22,7 @@ class Call extends Model
         'status',
         'institution_id',
         'pdf_path',
+        'user_id', // 👈 Asegúrate de tener este campo si usas la relación user()
 
         // Nuevos campos
         'publication_start',
@@ -60,6 +62,15 @@ class Call extends Model
         return $this->belongsTo(Institution::class);
     }
 
+    /**
+     * Relación para el creador o responsable de la convocatoria.
+     * (Esta es la que faltaba y causaba el error)
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
     public function files()
     {
         return $this->morphMany(File::class, 'fileable');
@@ -72,11 +83,8 @@ class Call extends Model
             ->withTimestamps();
     }
 
-    // 👇 NUEVAS RELACIONES AGREGADAS AQUÍ 👇
-
     /**
      * Relación con los Tipos de Artículo asignados a esta convocatoria.
-     * NOTA: Cambia 'article_type_call' si tu tabla pivote se llama diferente.
      */
     public function articleTypes(): BelongsToMany
     {
@@ -85,7 +93,6 @@ class Call extends Model
 
     /**
      * Relación con las Áreas/Programas asignados a esta convocatoria.
-     * NOTA: Cambia 'call_knowledge_area' si tu tabla pivote se llama diferente.
      */
     public function knowledgeAreas(): BelongsToMany
     {
