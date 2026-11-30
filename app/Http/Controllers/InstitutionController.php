@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
 
+
 class InstitutionController extends Controller
 {
     private Institution $model;
@@ -149,17 +150,20 @@ class InstitutionController extends Controller
         return Excel::download(new InstitutionExport(), 'institutions.xlsx');
     }
 
-    public function filter($search) // <-- Recibe el parámetro directamente de la URL
-    {
-        // Si el parámetro viene vacío, devolvemos un array vacío
-        if (empty($search)) {
-            return response()->json([]);
-        }
+    public function filter(Request $request) 
+{
+    // Extraemos el término de búsqueda del query string (?search=...)
+    $search = $request->input('search');
 
-        return Institution::query()
-            ->where('name', 'LIKE', "%{$search}%")
-            ->orderBy('name')
-            ->limit(15)
-            ->get(['id', 'name']);
+    // Si el parámetro viene vacío, devolvemos un array vacío
+    if (empty($search)) {
+        return response()->json([]);
     }
+
+    return Institution::query()
+        ->where('name', 'LIKE', "%{$search}%")
+        ->orderBy('name')
+        ->limit(15)
+        ->get(['id', 'name']);
+}
 }
