@@ -11,12 +11,15 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('article_type_call', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('call_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('article_type_id')->constrained()->cascadeOnDelete();
-            $table->timestamps();
-        });
+        // Agregamos esta condición para que solo la cree si no existe
+        if (!Schema::hasTable('article_type_call')) {
+            Schema::create('article_type_call', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('call_id')->constrained()->cascadeOnDelete();
+                $table->foreignId('article_type_id')->constrained()->cascadeOnDelete();
+                $table->timestamps();
+            });
+        }
     }
 
     /**
