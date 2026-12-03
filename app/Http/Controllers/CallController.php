@@ -103,7 +103,7 @@ class CallController extends Controller
         });
 
         // Cargamos la relación 'user.institution' para evitar consultas N+1
-        $query->with(['user.institution']); 
+        $query->with(['user.institution']);
 
         $records = $query->orderBy($order, $direction)->paginate(8)->withQueryString()->through(
             fn($data) => [
@@ -144,14 +144,14 @@ class CallController extends Controller
     public function store(StoreCallRequest $request)
     {
         $fields = $request->validated();
-        
+
         // 👇 CORRECCIÓN IMPORTANTE: Asignar el creador y su institución
         $user = $request->user();
         $fields['user_id'] = $user->id;
         $fields['institution_id'] = $user->institution_id; // Importante para los filtros
 
         $call = Call::create($fields);
-        
+
         $this->storeFile($request, $call, 'file');
         $this->storeFile($request, $call, 'image');
 
@@ -163,13 +163,18 @@ class CallController extends Controller
         //
     }
 
-    public function edit(Call $call)
+    public function edit(Call $call, $id)
     {
         if (!request()->user()->hasRole('SuperAdmin')) {
             abort(403, 'Solo el SuperAdministrador puede editar convocatorias.');
         }
 
-        $call->load('institution', 'files');
+        $call = Call::with('institution')->findOrFail($id);
+        return inertia('Call/Edit', [
+            'call' => $call,
+            'title' => 'Editar Convocatoria',
+            'routeName' => 'call.',
+        ]);
 
         return Inertia::render("{$this->source}Edit", [
             'title'         => 'Editar convocatoria',
@@ -182,7 +187,7 @@ class CallController extends Controller
     {
         $validated = $request->validated();
         unset($validated['file'], $validated['image']);
-        
+
         // No sobreescribimos el user_id ni institution_id al actualizar
         $call->update($validated);
 

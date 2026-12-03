@@ -5,9 +5,8 @@ import { ref, computed } from "vue";
 import axios from "axios";
 import Swal from "sweetalert2";
 import "sweetalert2/dist/sweetalert2.min.css";
-import { mdiTrashCan } from "@mdi/js";
 
-// ✅ Ziggy: necesario para usar route() dentro del <script setup>
+// ✅ Ziggy para usar route() dentro del <script setup>
 import { route } from "ziggy-js";
 
 const props = defineProps({
@@ -20,12 +19,10 @@ const props = defineProps({
 const results = ref([]);
 const institutionSearch = ref(props.call.institution?.name || "");
 const showDropdown = ref(false);
-// Variable para la vista previa de la imagen
 const imagePreview = ref(
   props.call.image ? "/storage/" + props.call.image.path : null
 );
 
-// ✅ forceFormData va como SEGUNDO argumento
 const form = useForm(
   {
     _method: "patch",
@@ -165,17 +162,16 @@ const formatDate = (day) => {
   return `${currentYear.value}-${m}-${d}`;
 };
 
-// 👇 NUEVA FUNCIÓN: Verifica si el día es anterior a hoy 👇
 const isPastDate = (day) => {
   if (!day) return false;
   const dateToCheck = new Date(currentYear.value, currentMonth.value, day);
   const today = new Date();
-  today.setHours(0, 0, 0, 0); // Reseteamos la hora a 00:00 para comparar solo fechas
+  today.setHours(0, 0, 0, 0);
   return dateToCheck < today;
 };
 
 const selectDate = (day) => {
-  if (!day || isPastDate(day)) return; // 👈 Bloqueamos clic en días pasados
+  if (!day || isPastDate(day)) return;
 
   const dateStr = formatDate(day);
   const stepData = steps[currentStep.value - 1];
@@ -195,7 +191,6 @@ const getDayClass = (day) => {
   if (!dateStr)
     return "text-gray-700 bg-white hover:bg-gray-100 border border-transparent rounded-md";
 
-  // 👇 ESTILO PARA DÍAS DESHABILITADOS 👇
   if (isPastDate(day)) {
     return "text-gray-300 bg-gray-50 cursor-not-allowed border border-transparent rounded-md pointer-events-none";
   }
@@ -209,7 +204,6 @@ const getDayClass = (day) => {
     const start = form[step.start_field];
     const end = form[step.end_field];
 
-    // Si el día está dentro del rango (inicio y fin seleccionados)
     if (start && end && dateStr >= start && dateStr <= end) {
       if (dateStr === start || dateStr === end) {
         baseClass = `${step.color} text-white font-bold rounded-md shadow-sm`;
@@ -217,15 +211,12 @@ const getDayClass = (day) => {
         baseClass = `${step.light} font-medium rounded-md`;
       }
       if (currentStep.value === step.id) isCurrentStep = true;
-    }
-    // Si solo se ha seleccionado la fecha de inicio (para que se pinte de inmediato)
-    else if (start && !end && dateStr === start) {
+    } else if (start && !end && dateStr === start) {
       baseClass = `${step.color} text-white font-bold rounded-md shadow-sm`;
       if (currentStep.value === step.id) isCurrentStep = true;
     }
   }
 
-  // Anillo indicador si es la etapa actual
   return isCurrentStep
     ? `${baseClass} ring-2 ring-offset-1 ring-gray-400 z-10 relative`
     : baseClass;
@@ -233,9 +224,13 @@ const getDayClass = (day) => {
 
 // --- BUSCADOR DE INSTITUCIONES ---
 const filterInstitutions = async (search) => {
+  if (typeof route !== "function") {
+    console.error("❌ route() no está disponible. Revisa el import de Ziggy.");
+    return;
+  }
   try {
-    const url = route("institution.filter", { search });
-    console.log("🔍 Buscando en:", url);
+    // ✅ Igual que en Create: nombre real de la ruta
+    const url = route("web.institution.filter", { search: search || "" });
     const res = await axios.get(url);
     const payload = res.data;
     results.value = Array.isArray(payload)
@@ -243,22 +238,33 @@ const filterInstitutions = async (search) => {
       : Array.isArray(payload?.data)
       ? payload.data
       : [];
-    console.log("✅ Resultados:", results.value);
   } catch (err) {
-    console.error("❌ Error:", err);
+    console.error("❌ Error buscando instituciones:", err);
     results.value = [];
   }
+};
+
+// 👇 NUEVO: al enfocar, si hay texto precargado, ya trae resultados
+const onFocusInstitution = () => {
+  showDropdown.value = true;
+  filterInstitutions(institutionSearch.value);
 };
 
 const onInstitutionInput = (e) => {
   institutionSearch.value = e.target.value;
   showDropdown.value = true;
-  if (institutionSearch.value === "") {
+
+  // Si el texto ya no coincide con la institución seleccionada, se invalida
+  if (institutionSearch.value !== props.call.institution?.name) {
     form.institution_id = null;
-    results.value = [];
   }
-  if (institutionSearch.value.length >= 2)
-    filterInstitutions(institutionSearch.value);
+
+  if (institutionSearch.value === "") {
+    results.value = [];
+    return;
+  }
+
+  filterInstitutions(institutionSearch.value);
 };
 
 const selectInstitution = (inst) => {
@@ -280,42 +286,52 @@ const formatSize = (bytes) => {
   return kb > 1024 ? (kb / 1024).toFixed(1) + " MB" : kb.toFixed(0) + " KB";
 };
 
-const removeFile = () => {
-  form.file = null;
-  form.file_id = null;
-};
-const removeImage = () => {
-  form.image = null;
-  form.image_id = null;
-  imagePreview.value = null; // Limpiamos la vista previa
-};
-
 const onChangeFile = (e) => {
   const file = e.target.files?.[0] ?? null;
-  console.log("📁 PDF seleccionado:", file);
   form.file = file;
   e.target.value = "";
 };
 
 const onChangeImage = (e) => {
   const file = e.target.files?.[0] ?? null;
-  console.log("🖼️ Imagen seleccionada:", file);
   form.image = file;
-
   if (file) {
-    imagePreview.value = URL.createObjectURL(file); // Creamos la URL aquí
+    imagePreview.value = URL.createObjectURL(file);
   }
   e.target.value = "";
 };
 
+const removeFile = () => {
+  form.file = null;
+  form.file_id = null;
+};
+
+const removeImage = () => {
+  form.image = null;
+  form.image_id = null;
+  imagePreview.value = null;
+};
+
 // --- GUARDAR Y ELIMINAR ---
 const saveForm = () => {
-  if (!form.publication_start || !form.results_end) {
-    alert(
-      "Por favor, asegúrate de seleccionar la fecha de inicio en 'Publicación' y la fecha de fin en 'Resultados'."
+  if (!form.institution_id) {
+    Swal.fire(
+      "Falta institución",
+      "Por favor, selecciona una institución de la lista desplegable.",
+      "warning"
     );
     return;
   }
+
+  if (!form.publication_start || !form.results_end) {
+    Swal.fire(
+      "Faltan fechas",
+      "Selecciona la fecha de inicio en 'Publicación' y la fecha de fin en 'Resultados'.",
+      "warning"
+    );
+    return;
+  }
+
   form.start_date = form.publication_start;
   form.end_date = form.results_end;
 
@@ -446,11 +462,10 @@ const deleteForm = () => {
                       type="text"
                       v-model="institutionSearch"
                       @input="onInstitutionInput"
-                      @focus="showDropdown = true"
+                      @focus="onFocusInstitution"
                       @blur="closeDropdown"
                       placeholder="Buscar institución..."
                       class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#15396F] text-sm text-gray-600 bg-gray-50"
-                      required
                     />
                     <svg
                       class="w-5 h-5 text-gray-400 absolute right-3 top-2 pointer-events-none"
