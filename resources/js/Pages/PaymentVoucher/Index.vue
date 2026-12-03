@@ -1,13 +1,13 @@
 <script setup>
 import LayoutMain from "@/Layouts/LayoutMain.vue";
 import NotificationBar from "@/Components/NotificationBar.vue";
-import { router, Head, usePage } from "@inertiajs/vue3";
+import { router, Head, usePage, Link } from "@inertiajs/vue3";
 import { ref, computed } from "vue";
 import Loading from "vue-loading-overlay";
 import "vue-loading-overlay/dist/css/index.css";
 import { limitText } from "@/Hooks/useFormato";
 import { useCan } from "@/Hooks/usePermissions";
-import { mdiInformation, mdiReceiptTextSend, mdiCheckCircle, mdiEye } from "@mdi/js";
+import { mdiReceiptTextSend, mdiCheckCircle, mdiEye } from "@mdi/js";
 import BaseIcon from "@/Components/BaseIcon.vue";
 
 const page = usePage();
@@ -15,10 +15,44 @@ const page = usePage();
 const props = defineProps({
     name: { type: String, default: "Index" },
     title: { type: String, required: true },
-    articles: { type: Object, default: () => ({ data: [], links: [], total: 0, from: 0, to: 0 }), required: true },
+    articles: {
+        type: Object,
+        default: () => ({ data: [], links: [], total: 0, from: 0, to: 0 }),
+        required: true,
+    },
     routeName: { type: String, required: true },
     search: { type: String, default: "" },
     direction: { type: String, default: "" },
+});
+
+/* ---------- Rol e institución del usuario ---------- */
+const currentUser = computed(() => page.props.auth?.user ?? {});
+
+const isFinanzas = computed(() => {
+    const roles = currentUser.value.roles ?? [];
+    return roles.some((r) => {
+        const name = (typeof r === "string" ? r : r?.name ?? "").toLowerCase().trim();
+        return ["finanzas", "finance", "financiero"].includes(name);
+    });
+});
+
+const userInstitutionId = computed(() => currentUser.value.institution_id ?? null);
+const userInstitutionName = computed(() => currentUser.value.institution?.name ?? "tu institución");
+
+/* Defensa en profundidad: si por alguna razón el backend enviara datos
+   ajenos, aquí se filtran ANTES de renderizar. */
+const displayedArticles = computed(() => {
+    if (!isFinanzas.value) return props.articles;
+    if (!userInstitutionId.value) {
+        return { ...props.articles, data: [] };
+    }
+    return {
+        ...props.articles,
+        data: props.articles.data.filter((item) => {
+            const ids = item.institution_ids ?? [];
+            return ids.map(Number).includes(Number(userInstitutionId.value));
+        }),
+    };
 });
 
 const search = ref(props.search);
@@ -52,6 +86,9 @@ const getPaginatorLabel = (label) => {
     }
     return label;
 };
+
+/* Colspan dinámico para el estado vacío */
+const emptyColspan = computed(() => (isFinanzas.value ? 8 : 7));
 </script>
 
 <template>
@@ -74,7 +111,11 @@ const getPaginatorLabel = (label) => {
           <div class="h-8 w-[2px] bg-[#15396F] mx-4 flex-shrink-0"></div>
           <div>
             <h1 class="text-xl md:text-2xl font-bold text-[#15396F] tracking-wide">{{ title }}</h1>
-            <p class="text-xs md:text-sm text-gray-500 mt-0.5">Gestiona los comprobantes de pago de los artículos aceptados</p>
+            <p class="text-xs md:text-sm text-gray-500 mt-0.5">
+              {{ isFinanzas
+                  ? `Gestiona los comprobantes de pago de ${userInstitutionName}`
+                  : 'Gestiona los comprobantes de pago de los artículos aceptados' }}
+            </p>
           </div>
         </div>
       </div>
@@ -119,14 +160,16 @@ const getPaginatorLabel = (label) => {
                 <th scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Identificador</th>
                 <th scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Título</th>
                 <th scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Editor</th>
+                <!-- 👇 Columna Institución, solo para Finanzas -->
+                <th v-if="isFinanzas" scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Institución</th>
                 <th scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Estatus</th>
                 <th scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Comprobante</th>
                 <th scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50 w-24">Acciones</th>
               </tr>
             </thead>
             <tbody>
-              <template v-if="articles && articles.data && articles.data.length > 0">
-                <tr v-for="item in articles.data" :key="item.id" class="bg-white border-b border-gray-100 hover:bg-gray-50 transition-colors">
+              <template v-if="displayedArticles && displayedArticles.data && displayedArticles.data.length > 0">
+                <tr v-for="item in displayedArticles.data" :key="item.id" class="bg-white border-b border-gray-100 hover:bg-gray-50 transition-colors">
                   <td class="px-4 py-4 text-center text-[#15396F]">
                     <svg class="w-5 h-5 mx-auto" fill="currentColor" viewBox="0 0 24 24">
                       <path d="M21 4H7V2H5v20h2v-8h14l-2-5 2-5zm-3.86 5.74l1.14 2.76H7V6h11.4l-1.26 3.74z" />
@@ -135,6 +178,10 @@ const getPaginatorLabel = (label) => {
                   <td class="px-4 py-4 text-gray-700 text-center border-l border-gray-100">{{ item.article_folio }}</td>
                   <td class="px-4 py-4 text-gray-800 font-medium border-l border-gray-100">{{ limitText(item.title, 40) }}</td>
                   <td class="px-4 py-4 text-gray-600 text-center border-l border-gray-100">{{ item.editor }}</td>
+                  <!-- 👇 Institución (solo finanzas) -->
+                  <td v-if="isFinanzas" class="px-4 py-4 text-gray-600 text-center border-l border-gray-100">
+                    {{ item.institution_name ?? '—' }}
+                  </td>
                   <td class="px-4 py-4 text-center border-l border-gray-100">
                     <span class="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-full text-xs font-bold" :class="item.status?.class">
                       {{ item.status?.name }}
@@ -150,23 +197,23 @@ const getPaginatorLabel = (label) => {
                   </td>
                   <td class="px-4 py-4 border-l border-gray-100">
                     <div class="flex justify-center gap-2">
-                      <!-- CREAR COMPROBANTE -->
-                      <button v-if="!item.paymentVoucher && item.status.id === 4 && useCan('paymentVoucher.store')" @click="router.get(route(`${routeName}create`, item.id))" class="bg-emerald-500 hover:bg-emerald-600 text-white p-2 rounded-lg shadow-sm transition-colors" title="Cargar comprobante">
+                      <!-- CREAR COMPROBANTE (solo postulante con permiso store) -->
+                      <button v-if="!item.paymentVoucher && item.status?.id === 4 && useCan('paymentVoucher.store')" @click="router.get(route(`${routeName}create`, item.id))" class="bg-emerald-500 hover:bg-emerald-600 text-white p-2 rounded-lg shadow-sm transition-colors" title="Cargar comprobante">
                         <BaseIcon :path="mdiReceiptTextSend" size="20" />
                       </button>
 
-                      <!-- VALIDAR COMPROBANTE -->
-                      <button v-if="item.paymentVoucher && useCan('paymentVoucher.validate')" @click="router.get(route(`${routeName}showValidate`, item.paymentVoucher.id))" class="bg-emerald-500 hover:bg-emerald-600 text-white p-2 rounded-lg shadow-sm transition-colors" title="Validar comprobante">
+                      <!-- VALIDAR COMPROBANTE (Finanzas también puede) -->
+                      <button v-if="item.paymentVoucher && (useCan('paymentVoucher.validate') || isFinanzas)" @click="router.get(route(`${routeName}showValidate`, item.paymentVoucher.id))" class="bg-emerald-500 hover:bg-emerald-600 text-white p-2 rounded-lg shadow-sm transition-colors" title="Validar comprobante">
                         <BaseIcon :path="mdiCheckCircle" size="20" />
                       </button>
 
-                      <!-- EDITAR COMPROBANTE -->
+                      <!-- EDITAR COMPROBANTE (solo permiso update) -->
                       <button v-if="item.paymentVoucher && item.paymentVoucher.payment_voucher_status_id === 2 && useCan('paymentVoucher.update')" @click="router.get(route(`${routeName}edit`, item.paymentVoucher.id))" class="bg-amber-500 hover:bg-amber-600 text-white p-2 rounded-lg shadow-sm transition-colors" title="Editar comprobante">
                         <BaseIcon :path="mdiReceiptTextSend" size="20" />
                       </button>
 
-                      <!-- VISUALIZAR COMPROBANTE -->
-                      <button v-if="item.paymentVoucher" @click="router.get(route(`${routeName}show`, item.paymentVoucher.id))" class="bg-[#15396F] hover:bg-[#0f2853] text-white p-2 rounded-lg shadow-sm transition-colors" title="Ver comprobante">
+                      <!-- VISUALIZAR COMPROBANTE (Finanzas también puede) -->
+                      <button v-if="item.paymentVoucher && (useCan('paymentVoucher.show') || useCan('paymentVoucher.index') || isFinanzas)" @click="router.get(route(`${routeName}show`, item.paymentVoucher.id))" class="bg-[#15396F] hover:bg-[#0f2853] text-white p-2 rounded-lg shadow-sm transition-colors" title="Ver comprobante">
                         <BaseIcon :path="mdiEye" size="20" />
                       </button>
                     </div>
@@ -174,7 +221,7 @@ const getPaginatorLabel = (label) => {
                 </tr>
               </template>
               <tr v-else>
-                <td colspan="7" class="px-4 py-8 text-center text-gray-500">
+                <td :colspan="emptyColspan" class="px-4 py-8 text-center text-gray-500">
                   No se encontraron comprobantes.
                 </td>
               </tr>

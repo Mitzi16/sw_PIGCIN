@@ -31,19 +31,16 @@ use App\Http\Controllers\RecordController;
 use App\Http\Controllers\InvitationController;
 use App\Http\Controllers\Auth\VerifyCodeController;
 use App\Http\Controllers\Admin\AuthController;
+use App\Http\Controllers\SpeakerController;
 
 use App\Models\Module;
 use App\Models\User;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Session;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use App\Notifications\TestNotification;
-
-/*
-|--------------------------------------------------------------------------
-| Web Routes
-|--------------------------------------------------------------------------
-*/
 
 Route::get('/', [WelcomeController::class, 'welcome'])->name('welcome');
 Route::get('/comite', [WelcomeController::class, 'committee'])->name('welcome.committee');
@@ -63,7 +60,13 @@ Route::get('/verificar/{folio}', [VerificationController::class, 'verifyConstanc
 Route::get('/verifica/reconocimiento/{id}', [VerificationController::class, 'verifyReconocimiento'])->name('certificate.verify');
 Route::get('/reconocimiento/verify/{folio}', [GenerateParticipationController::class, 'verify'])->name('reconocimiento.verify');
 
-// RUTA PARA FILTRO DINÁMICO DE INSTITUCIONES (Nombre corregido)
+Route::get('/login-with-call', function (Request $request) {
+    if ($request->has('call_id')) {
+        Session::put('pending_call_id', $request->query('call_id'));
+    }
+    return redirect()->route('login');
+})->name('login.with.call');
+
 Route::get('/instituciones/filtrar', [InstitutionController::class, 'filter'])->name('web.institution.filter');
 
 Route::prefix('admin')->name('admin.')->group(function () {
@@ -81,8 +84,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
 Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
 
-    // NOTA: Las rutas de verificación de correo han sido eliminadas de aquí
-    // porque ya están definidas en el archivo auth.php que se carga al final.
+    Route::post('/calls/enroll', [\App\Http\Controllers\Auth\RegisteredUserController::class, 'enroll'])->name('calls.enroll');
 
     Route::get('/verify-code', [VerifyCodeController::class, 'show'])->name('verification.code.form');
     Route::post('/verify-code', [VerifyCodeController::class, 'verify'])->name('verification.code.verify');
@@ -100,6 +102,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/diapositivas', [DiapositivaController::class, 'store'])->name('diapositivas.store');
     Route::get('/diapositivas/{article}', [DiapositivaController::class, 'show'])->name('diapositivas.show');
 
+    Route::middleware(['role:SuperAdmin|Super Admin|Admin|Tallerista|Conferencista'])->group(function () {
+        Route::resource('speakers', SpeakerController::class)->except(['show']);
+    });
+
     Route::get('/generate/participation', [GenerateParticipationController::class, 'generateParticipation'])->name('constancia.generate');
     Route::get('/generate/participation/data', [GenerateParticipationController::class, 'getReconocimientoData'])->name('reconocimiento.data');
 
@@ -108,19 +114,15 @@ Route::middleware(['auth'])->group(function () {
     Route::delete('/profile-photo', [ProfileController::class, 'destroyPhoto'])->name('profile.destroyPhoto');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
-    // API para obtener catálogos según la convocatoria seleccionada
     Route::get('/api/calls/{call}/catalogs', [ArticleController::class, 'getCatalogsByCall'])->name('api.calls.catalogs');
 
-    // SEGURIDAD Y CONFIGURACIÓN GLOBAL (Exclusivo SuperAdmin)
     Route::middleware(['role:SuperAdmin|Super Admin'])->group(function () {
         Route::resource('module', ModuleController::class)->parameters(['module' => 'module']);
         Route::resource('permission', PermissionController::class)->names('permission');
         Route::resource('role', RoleController::class)->parameters(['role' => 'role']);
         Route::resource('user', UserController::class)->parameters(['user' => 'user']);
 
-        // INSTITUCIONES (Solo SuperAdmin puede crear/editar/eliminar)
         Route::resource('institution', InstitutionController::class)->parameters(['institution' => 'institution']);
-        // Exportación de Instituciones
         Route::get('institution/export', [InstitutionController::class, 'export'])->name('institution.export');
 
         Route::get('reconocimientos', [ReconocimientoController::class, 'index'])->name('reconocimiento.index');
@@ -134,7 +136,6 @@ Route::middleware(['auth'])->group(function () {
         Route::put('/admin-assignments/{user}', [AdminAssignmentController::class, 'update'])->name('admin.assignments.update');
     });
 
-    // GRÁFICAS (Protegido solo para SuperAdmin)
     Route::middleware(['role:SuperAdmin|Super Admin'])->group(function () {
         Route::get('/graficas/article/institution', [ArticleGraphController::class, 'institution'])->name('article.graphs.institution');
         Route::get('/graficas/article/articleType', [ArticleGraphController::class, 'articleType'])->name('article.graphs.articleType');
@@ -145,20 +146,15 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/graficas/article/area', [ArticleGraphController::class, 'areasByArticle'])->name('article.graphs.area');
     });
 
-    // CONVOCATORIAS (Accesible para Admin y SuperAdmin)
     Route::resource('call', CallController::class)->parameters(['call' => 'call']);
-    // Exportación de Convocatorias
     Route::get('call/export', [CallController::class, 'export'])->name('call.export');
 
-
-    // RUTAS PARA ADMIN Y SUPERADMIN (Catálogos y Gestión)
     Route::middleware(['role:Admin|SuperAdmin|Super Admin'])->group(function () {
         Route::resource('knowledgeArea', KnowledgeAreaController::class)->parameters(['knowledgeArea' => 'knowledgeArea']);
         Route::resource('criterion', CriterionController::class)->parameters(['criterion' => 'criterion']);
         Route::resource('knowledgeSubArea', KnowledgeSubAreaController::class)->parameters(['knowledgeSubArea' => 'knowledgeSubArea']);
         Route::resource('articleTypes', ArticleTypeController::class)->names('articleType')->except(['show']);
 
-        // Exportaciones de Catálogos
         Route::get('articleTypes/export', [ArticleTypeController::class, 'export'])->name('articleType.export');
         Route::get('knowledgeArea/export', [KnowledgeAreaController::class, 'export'])->name('knowledgeArea.export');
         Route::get('knowledgeSubArea/export', [KnowledgeSubAreaController::class, 'export'])->name('knowledgeSubArea.export');
@@ -167,7 +163,6 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/records', [RecordController::class, 'index'])->name('records.index');
         Route::get('/records/export', [RecordController::class, 'export'])->name('records.export');
 
-        // INVITACIONES
         Route::resource('invitation', InvitationController::class)->names('invitation')->only(['index', 'create', 'store']);
     });
 
@@ -176,18 +171,16 @@ Route::middleware(['auth'])->group(function () {
     Route::get('articles/diffuse', [ArticleController::class, 'index'])->name('article.diffuse');
     Route::get('/article/{article}/authors', [ArticleController::class, 'getAuthors'])->name('article.getAuthors');
 
-    // Exportación de Artículos
     Route::get('articles/export', [ArticleController::class, 'export'])->name('article.export');
 
     Route::resource('articleReview', ArticleReviewController::class)->parameters(['articleReview' => 'articleReview']);
 
-    // RESTRICCIÓN DE ROLES PARA COMPROBANTES (PAGOS)
-    Route::middleware(['role:SuperAdmin|Super Admin|Admin|Postulante'])->group(function () {
-        // Corregido: Se agregó ->except(['create']) para evitar el nombre duplicado
+    // 👇 Se agregó "Finanzas" al middleware de rol 👇
+    Route::middleware(['role:SuperAdmin|Super Admin|Admin|Postulante|Finanzas'])->group(function () {
         Route::resource('paymentVoucher', PaymentVoucherController::class)
             ->parameters(['paymentVoucher' => 'paymentVoucher'])
             ->except(['create']);
-            
+
         Route::get('paymentVoucher/create/{article}', [PaymentVoucherController::class, 'create'])->name('paymentVoucher.create');
         Route::get('paymentVoucher/show-validate/{paymentVoucher}', [PaymentVoucherController::class, 'showValidate'])->name('paymentVoucher.showValidate');
         Route::put('paymentVoucher/handle-validate/{paymentVoucher}', [PaymentVoucherController::class, 'handleValidate'])->name('paymentVoucher.handleValidate');
@@ -199,13 +192,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/sign-pdf/{article}', [ArticleController::class, 'signPdf'])->name('article.signPdf');
 
     Route::middleware(['auth'])->group(function () {
-
-        // 1. Rutas específicas y estáticas (SIEMPRE VAN PRIMERO)
         Route::get('/notifications', [NotificationController::class, 'getUserNotifications'])->name('notifications.user');
         Route::post('/notifications/send', [NotificationController::class, 'sendNotification'])->name('notifications.send');
         Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllAsRead'])->name('notifications.markAllAsRead');
-
-        // 2. Rutas con parámetros dinámicos (VAN AL FINAL)
         Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead'])->name('notifications.markAsRead');
     });
 });

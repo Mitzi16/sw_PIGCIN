@@ -33,17 +33,11 @@ use Illuminate\Support\Facades\DB;
 class ArticleController extends Controller
 {
     private Article $model;
-
     private string $source;
-
     private string $routeName;
-
     private string $currentRouteName;
-
     private string $module = 'article';
-
     private string $storage_path = 'articles';
-
     private ArticleService $articleService;
 
     public function __construct(ArticleService $articleService)
@@ -62,8 +56,24 @@ class ArticleController extends Controller
         $this->authorizeResource(Article::class, $this->module);
     }
 
+    /**
+     * Helper: detecta si el usuario es de Finanzas.
+     * Acepta "Finanzas", "Finance", "Financiero" (case-insensitive).
+     */
+    private function userIsFinanzas(User $user): bool
+    {
+        return $user->roles->pluck('name')
+            ->map(fn($r) => strtolower(trim((string) $r)))
+            ->intersect(['finanzas', 'finance', 'financiero'])
+            ->isNotEmpty();
+    }
+
     public function index(Request $request): Response
     {
+        // Agrega esto al inicio del método index
+        if (Auth::user()->hasRole('Finanzas')) {
+            abort(403, 'No tienes permisos para ver los artículos.');
+        }
         $direction = $request->direction ?? 'desc';
         $order = $request->order ?? 'created_at';
 
@@ -74,7 +84,8 @@ class ArticleController extends Controller
             'call',
             'postulant',
             'editor',
-            'authors.institution'
+            'authors.institution',
+            'paymentVoucher.paymentVoucherStatus', // 👈 necesario para el through()
         ]);
 
         $user = User::findOrFail(Auth::id());
@@ -85,26 +96,37 @@ class ArticleController extends Controller
         $roleNames = $user->roles->pluck('name')->map(fn($r) => (string) $r)->toArray();
         $isSuperAdmin = in_array('SuperAdmin', $roleNames, true) || in_array('Super Admin', $roleNames, true);
         $isAdmin      = in_array('Admin', $roleNames, true);
+        $isFinanzas   = $this->userIsFinanzas($user);
 
         // Filtrado por rol
         if ($isSuperAdmin) {
             // SuperAdmin ve TODO
         } elseif ($isAdmin) {
-            // Admin: solo su convocatoria e institución
-            $query->where(function ($q) use ($user) {
-                if (!empty($user->call_id)) {
-                    $q->where('call_id', $user->call_id);
-                }
-                if (!empty($user->institution_id)) {
-                    // El artículo no tiene institution_id directo, filtramos por los autores
-                    $q->whereHas('authors', function ($authorQuery) use ($user) {
-                        $authorQuery->where('institution_id', $user->institution_id);
-                    });
-                }
-            });
+            // Admin: ve TODOS los artículos de las convocatorias que tiene asignadas.
+            $assignedCallIds = $user->calls()->pluck('calls.id')->toArray();
+
+            if (!empty($user->call_id) && !in_array($user->call_id, $assignedCallIds)) {
+                $assignedCallIds[] = $user->call_id;
+            }
+
+            if (!empty($assignedCallIds)) {
+                $query->whereIn('articles.call_id', $assignedCallIds);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         } else {
-            // Resto de roles
-            if (! $user->canPermission('article.all')) {
+            // Resto de roles: 🔒 Finanzas tiene prioridad sobre "article.all"
+            if ($isFinanzas) {
+                $title = 'Comprobantes de Pago';
+                if (!empty($user->institution_id)) {
+                    $query->whereHas('authors', function ($q) use ($user) {
+                        $q->where('institution_id', $user->institution_id);
+                    });
+                } else {
+                    // Finanzas sin institución asignada → no ve nada
+                    $query->whereRaw('1 = 0');
+                }
+            } elseif (! $user->canPermission('article.all')) {
                 if ($currentRouteName === 'article.qualify') {
                     $title = 'Artículos para Evaluar';
                     $query->whereHas('articleReviews', function ($q) {
@@ -180,8 +202,14 @@ class ArticleController extends Controller
         $records = $query->paginate(8)->withQueryString()->through(
             fn($article) => [
                 'id' => $article->id,
+                // Compatibilidad con vistas previas
                 'folio' => $article->article_folio,
+                'article_folio' => $article->article_folio,
                 'title' => $article->title,
+
+                // 👇 NUEVO CAMPO: Contador de envíos 👇
+                'submission_count' => $article->submission_count ?? 1,
+
                 'article_type' => [
                     'id' => $article->articleType?->id,
                     'name' => $article->articleType?->name,
@@ -196,16 +224,33 @@ class ArticleController extends Controller
                 'area' => $article->knowledgeArea ? $article->knowledgeArea->name : null,
                 'status' => $article->articleStatus ?? null,
                 'paymentVoucherStatus' => $article?->paymentVoucher?->paymentVoucherStatus ?? null,
-                'isPostulant' => $article->postulant_id === Auth::id() ? true : false,
+
+                // 👇 Estructura esperada por la vista de comprobantes
+                'paymentVoucher' => $article->paymentVoucher ? [
+                    'id' => $article->paymentVoucher->id,
+                    'payment_voucher_status_id' => $article->paymentVoucher->payment_voucher_status_id,
+                    'payment_voucher_status' => [
+                        'id'    => $article->paymentVoucher->paymentVoucherStatus?->id,
+                        'name'  => $article->paymentVoucher->paymentVoucherStatus?->name,
+                        'class' => $article->paymentVoucher->paymentVoucherStatus?->class,
+                    ],
+                ] : null,
+
+                'isPostulant' => $article->postulant_id === Auth::id(),
                 'statusReviewer' => $article->articleReviews->filter(function ($review) {
                     return $review->reviewer_id === Auth::id() && $review->article_status_id !== null;
                 })->isNotEmpty(),
 
-                // Nuevos campos
+                // Campos existentes
                 'call_name' => $article->call?->title ?? 'N/A',
                 'postulant_name' => $article->postulant?->name ?? 'N/A',
                 'admin_name' => $article->editor?->name ?? 'Sin asignar',
+                'editor' => $article->editor?->name ?? 'Sin asignar',
                 'institution_name' => $article->authors->first()?->institution?->name ?? 'N/A',
+
+                // 👇 Defensa en profundidad para el filtro de Finanzas
+                'institution_id'   => $article->authors->first()?->institution_id,
+                'institution_ids'  => $article->authors->pluck('institution_id')->filter()->unique()->values()->all(),
             ]
         );
 
@@ -369,6 +414,18 @@ class ArticleController extends Controller
             $fileName = $fileToShow->name;
         }
 
+        // 👇 NUEVA LÓGICA: Habilitar botones para el postulante 👇
+        $canEditObserved = false;
+        $statusName = strtolower($article->articleStatus?->name ?? '');
+
+        // Verifica si es el dueño del artículo y si el estatus es "Aceptado con observaciones"
+        if (
+            Auth::id() === $article->postulant_id &&
+            (str_contains($statusName, 'aceptado con observaciones') || $article->article_status_id == 6)
+        ) {
+            $canEditObserved = true;
+        }
+
         return Inertia::render("{$this->source}Show", [
             'title' => 'Visualizar Artículo',
             'article' => $article,
@@ -385,6 +442,9 @@ class ArticleController extends Controller
                 return $review->reviewer_id === Auth::id() && $review->article_status_id !== null;
             })->isNotEmpty(),
             'routeName' => $this->routeName,
+
+            // 👇 ENVIAMOS LA VARIABLE AL FRONTEND 👇
+            'canEditObserved' => $canEditObserved,
         ]);
     }
 
@@ -429,6 +489,18 @@ class ArticleController extends Controller
                 ];
             });
 
+        // 👇 NUEVA LÓGICA PARA HABILITAR LA EDICIÓN 👇
+        $canEditObserved = false;
+        $statusName = strtolower($article->articleStatus?->name ?? '');
+
+        // Si es el postulante y el estatus es el indicado
+        if (
+            Auth::id() === $article->postulant_id &&
+            (str_contains($statusName, 'aceptado con observaciones') || $article->article_status_id == 6)
+        ) {
+            $canEditObserved = true;
+        }
+
         return Inertia::render("{$this->source}Edit", [
             'title' => 'Editar Artículo',
             'article' => $article->load(
@@ -447,6 +519,7 @@ class ArticleController extends Controller
             'editors' => $editors,
             'reviewers' => $reviewers,
             'routeName' => $this->routeName,
+            'canEditObserved' => $canEditObserved, // 👈 Enviamos la variable a Vue
         ]);
     }
 
@@ -454,14 +527,26 @@ class ArticleController extends Controller
     {
         try {
             $fields = $request->validated();
-            $fields['article_status_id'] = 6;
+
+            // 👇 LO MANDAMOS AL ESTATUS 1 (Enviado para revisión) 👇
+            $fields['article_status_id'] = 1;
+
+            // Limpiamos los comentarios anteriores del editor
+            $fields['comment'] = null;
+            $fields['comment_for_editor'] = null;
+
+            // Incrementar el contador de envíos si el que edita es el postulante
+            if (Auth::id() === $article->postulant_id) {
+                $fields['submission_count'] = ($article->submission_count ?? 1) + 1;
+            }
+
             $article->update($fields);
             $this->updateFile($request, $article);
             $this->updateAuthors($request, $article->id);
 
             $this->sendEmail($article->id, $article->article_folio);
 
-            return redirect()->route("{$this->routeName}index")->with('success', 'Artículo modificado con éxito!');
+            return redirect()->route("{$this->routeName}index")->with('success', 'Artículo modificado y enviado a revisión nuevamente con éxito!');
         } catch (\Exception $e) {
             Log::error('Error al almacenar la articulo: ' . $e->getMessage());
             return redirect()->route("{$this->routeName}index")->with('error', 'Ocurrio un error al modificar el artículo!');
@@ -781,10 +866,6 @@ class ArticleController extends Controller
 
         if (in_array('Admin-Revista', $roleNames, true)) {
             $typeIds = $getTypeIdsByKeywords(['Revista', 'Artículo Revista', 'Articulo Revista']);
-            if (empty($typeIds)) {
-                Log::warning('Admin-Revista export: no se hallaron tipos de artículo con keywords de Revista; exportará todo como fallback.');
-                $typeIds = [];
-            }
         } elseif ($isAdmin && !$isSuperAdmin) {
             $typeIds = $getTypeIdsByKeywords([
                 'Congreso',
@@ -794,32 +875,26 @@ class ArticleController extends Controller
                 'Poster',
                 'Póster',
             ]);
-            if (empty($typeIds)) {
-                Log::warning('Admin export: no se hallaron tipos de artículo para Congreso/Póster; exportará todo como fallback.');
-                $typeIds = [];
-            }
         }
 
-        // Filtros adicionales para Admin (convocatoria + institución)
         $filters = [];
         if ($isAdmin && !$isSuperAdmin) {
-            if (!empty($user->call_id)) {
-                $filters['call_id'] = $user->call_id;
+            $assignedCallIds = $user->calls()->pluck('calls.id')->toArray();
+
+            if (!empty($user->call_id) && !in_array($user->call_id, $assignedCallIds)) {
+                $assignedCallIds[] = $user->call_id;
             }
-            if (!empty($user->institution_id)) {
-                $filters['institution_id'] = $user->institution_id;
-            }
+
+            $filters['call_ids'] = $assignedCallIds;
         }
 
         return Excel::download(new ArticlesExport($typeIds, $filters), 'articulos.xlsx');
     }
+
     public function getCatalogsByCall(Call $call)
     {
-        // 1. Obtenemos la institución de la convocatoria seleccionada
-        // (Asegúrate de que el modelo Call tenga la columna institution_id)
         $institutionId = $call->institution_id;
 
-        // 1. Tipos de Artículo FILTRADOS
         $articleTypes = ArticleType::select('id', 'name')
             ->whereHas('articles', function ($query) use ($call) {
                 $query->where('call_id', $call->id);
@@ -827,8 +902,6 @@ class ArticleController extends Controller
             ->orderBy('name')
             ->get();
 
-        // 3. Áreas (Programas)
-        // Si la convocatoria tiene institución, filtramos por ella. Si no, traemos las globales.
         $queryAreas = KnowledgeArea::whereNull('parent_id');
 
         if ($institutionId) {
@@ -837,7 +910,6 @@ class ArticleController extends Controller
 
         $areas = $queryAreas->select('id', 'name')->orderBy('name')->get();
 
-        // 4. Subáreas (Áreas Priorizadas) basadas en las áreas encontradas
         $areaIds = $areas->pluck('id');
 
         $subAreas = KnowledgeArea::whereIn('parent_id', $areaIds)

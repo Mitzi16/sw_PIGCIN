@@ -15,7 +15,8 @@ import {
     mdiReceiptText,
     mdiAccountCog,
     mdiAccountGroup,
-    mdiLinkVariant, // <-- NUEVO ICONO PARA INVITACIONES
+    mdiLinkVariant,
+    mdiMicrophone,
 } from "@mdi/js";
 
 const userHasAnyRole = (userRoles, targetRoles) => {
@@ -28,6 +29,9 @@ export const getMenu = (userRoles = []) => {
     const isAdmin = userRoles.includes("Admin");
     const isPostulante = userRoles.includes("Postulante");
     const isSuperAdmin = userHasAnyRole(userRoles, ["SuperAdmin", "Super Admin"]);
+    
+    // 👇 NUEVO: Detectamos si es Finanzas 👇
+    const isFinanzas = userRoles.includes("Finanzas");
 
     let articleMenuItem;
 
@@ -53,6 +57,11 @@ export const getMenu = (userRoles = []) => {
         { route: "dashboard", icon: mdiMonitor, label: "Inicio", to: "/dashboard" },
         { route: "profile.edit", label: "Perfil", icon: mdiAccountCircle },
         
+        // 👇 MIS PONENCIAS: Talleristas, Conferencistas y Admins 👇
+        ...(userHasAnyRole(userRoles, ["Tallerista", "Conferencista", "Admin", "SuperAdmin", "Super Admin"]) ? [
+            { route: "speakers.index", label: "Mis Ponencias", icon: mdiMicrophone }
+        ] : []),
+
         // 👇 SEGURIDAD: Solo para SuperAdmin 👇
         ...(isSuperAdmin ? [{
             label: "Seguridad",
@@ -96,14 +105,15 @@ export const getMenu = (userRoles = []) => {
         },
         {
             label: "Invitaciones",
-            route: "invitation.index", // Asegúrate de que esta ruta coincida con tu web.php
+            route: "invitation.index",
             icon: mdiLinkVariant,
         }] : []),
 
-        articleMenuItem,
+        // 👇 CORRECCIÓN: Ocultar Artículos si es Finanzas 👇
+        ...(!isFinanzas ? [articleMenuItem] : []),
 
-        // 👇 PAGOS: Restringido a SuperAdmin, Admin y Postulante 👇
-        ...(userHasAnyRole(userRoles, ["Postulante", "Admin", "SuperAdmin", "Super Admin"]) ? [
+        // 👇 PAGOS: Restringido a SuperAdmin, Admin, Postulante y Finanzas 👇
+        ...(userHasAnyRole(userRoles, ["Postulante", "Admin", "SuperAdmin", "Super Admin", "Finanzas"]) ? [
             { route: "paymentVoucher.index", label: "Pagos", icon: mdiReceiptText, permission: "paymentVoucher.index" }
         ] : []),
         

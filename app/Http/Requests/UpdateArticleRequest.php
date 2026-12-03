@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateArticleRequest extends FormRequest
 {
@@ -21,8 +22,14 @@ class UpdateArticleRequest extends FormRequest
      */
     public function rules(): array
     {
+         $articleId = $this->route('article'); 
         return [
-            'title'                     => 'required|string|max:2555|unique:articles,title,' . $this->id,
+            'title' => [
+                'required',
+                'string',
+                'max:255',
+                Rule::unique('articles', 'title')->ignore($articleId)
+            ],
             'abstract'                  => 'required|max:10000',
             'key_works'                 => 'required|max:255',
             'knowledge_area_id'         => 'required|exists:knowledge_areas,id',
@@ -35,6 +42,8 @@ class UpdateArticleRequest extends FormRequest
             'authors.*.institution_id'  => 'required|exists:institutions,id',
             'authors.*.email'           => 'required|email|max:255',
             'article_type_id' => 'required|exists:article_types,id',
+            'file' => 'nullable|file|mimes:pdf|max:102400',
+            'authors' => 'required|array|min:1',
 
         ];
     }

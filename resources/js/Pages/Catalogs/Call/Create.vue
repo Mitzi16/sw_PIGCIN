@@ -153,17 +153,16 @@ const formatDate = (day) => {
   return `${currentYear.value}-${m}-${d}`;
 };
 
-// 👇 NUEVA FUNCIÓN: Verifica si el día es anterior a hoy 👇
 const isPastDate = (day) => {
   if (!day) return false;
   const dateToCheck = new Date(currentYear.value, currentMonth.value, day);
   const today = new Date();
-  today.setHours(0, 0, 0, 0); // Reseteamos la hora a 00:00 para comparar solo fechas
+  today.setHours(0, 0, 0, 0);
   return dateToCheck < today;
 };
 
 const selectDate = (day) => {
-  if (!day || isPastDate(day)) return; // 👈 Bloqueamos clic en días pasados
+  if (!day || isPastDate(day)) return;
 
   const dateStr = formatDate(day);
   const stepData = steps[currentStep.value - 1];
@@ -183,7 +182,6 @@ const getDayClass = (day) => {
   if (!dateStr)
     return "text-gray-700 bg-white hover:bg-gray-100 border border-transparent rounded-md";
 
-  // 👇 ESTILO PARA DÍAS DESHABILITADOS 👇
   if (isPastDate(day)) {
     return "text-gray-300 bg-gray-50 cursor-not-allowed border border-transparent rounded-md pointer-events-none";
   }
@@ -222,12 +220,8 @@ const filterInstitutions = async (search) => {
     return;
   }
   try {
-    let url;
-    try {
-      url = route("institution.filter", { search });
-    } catch (e) {
-      url = route("institution.filter", search);
-    }
+    // ✅ CORREGIDO: Usamos el nombre real de la ruta definida en web.php
+    const url = route("web.institution.filter", { search });
     const res = await axios.get(url);
     const payload = res.data;
     results.value = Array.isArray(payload)
@@ -244,12 +238,19 @@ const filterInstitutions = async (search) => {
 const onInstitutionInput = (e) => {
   institutionSearch.value = e.target.value;
   showDropdown.value = true;
+
   if (institutionSearch.value === "") {
     form.institution_id = null;
     results.value = [];
+  } else {
+    form.institution_id = null;
   }
-  if (institutionSearch.value.length >= 2)
+
+  if (institutionSearch.value.length >= 2) {
     filterInstitutions(institutionSearch.value);
+  } else {
+    results.value = [];
+  }
 };
 
 const selectInstitution = (inst) => {
@@ -298,12 +299,18 @@ const removeImage = () => {
 
 // --- GUARDAR ---
 const saveForm = () => {
+  if (!form.institution_id) {
+    alert("Por favor, selecciona una institución de la lista desplegable.");
+    return;
+  }
+
   if (!form.publication_start || !form.results_end) {
     alert(
       "Por favor, asegúrate de seleccionar la fecha de inicio en 'Publicación' y la fecha de fin en 'Resultados'."
     );
     return;
   }
+
   form.start_date = form.publication_start;
   form.end_date = form.results_end;
 
@@ -313,6 +320,8 @@ const saveForm = () => {
     },
   });
 };
+
+
 </script>
 
 <template>
@@ -404,7 +413,6 @@ const saveForm = () => {
                       @blur="closeDropdown"
                       placeholder="Buscar institución..."
                       class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#15396F] text-sm text-gray-600 bg-gray-50"
-                      required
                     />
                     <svg
                       class="w-5 h-5 text-gray-400 absolute right-3 top-2 pointer-events-none"

@@ -1,11 +1,11 @@
 <script setup>
-import { Head, Link, useForm } from "@inertiajs/vue3";
+import { Head, Link, useForm, usePage } from "@inertiajs/vue3";
 import { mdiMagnify, mdiEye, mdiEyeOff } from "@mdi/js";
 import LayoutGuest from "@/Layouts/LayoutGuest.vue";
 import BaseIcon from "@/Components/BaseIcon.vue";
 import FormValidationErrors from "@/Components/FormValidationErrors.vue";
 import JetInputError from "@/Components/InputError.vue";
-import { watch, ref, computed } from "vue"; // Agregamos computed
+import { watch, ref, computed } from "vue";
 import axios from "axios";
 import Loading from "vue-loading-overlay";
 import "vue-loading-overlay/dist/css/index.css";
@@ -17,11 +17,20 @@ const props = defineProps({
   areas: { type: Object, required: true, default: {} },
   call_id: { type: String, default: null },
   selected_call: { type: Object, default: null },
-  invitation: { type: Object, default: null }, // <-- Nueva prop
+  invitation: { type: Object, default: null },
+  available_calls: { type: Array, default: () => [] },
 });
 
-// Variable para saber si venimos de una invitación
+const page = usePage();
+// Verificamos si el usuario ya está logueado
+const isAuth = computed(() => !!page.props.auth?.user);
+
 const hasInvitation = computed(() => !!props.invitation);
+
+// Si no hay invitación, ni call_id, ni convocatoria seleccionada, mostramos el selector
+const needsCallSelection = computed(
+  () => !props.invitation && !props.call_id && !props.selected_call
+);
 
 const areasData = props.areas.filter((area) => area.parent_id === null) ?? [];
 const subareasData = ref([]);
@@ -36,21 +45,24 @@ const roles = [
   "Staff",
   "Admin-Revista",
   "Asistente",
-  "Finanzas", // <-- nuevos
+  "Finanzas",
 ];
 
 const form = useForm({
-  curp: null,
-  name: null,
-  email: null,
+  // Si está logueado, enviamos datos vacíos o dummy para evitar errores en el backend
+  curp: isAuth.value ? null : null,
+  name: isAuth.value ? page.props.auth.user.name : null,
+  email: isAuth.value ? page.props.auth.user.email : null,
   password: null,
   password_confirmation: null,
+
   knowledge_area_id: null,
-  // Usamos Optional Chaining (?.) para evitar errores si la relación no viene
-  institution_id: props.invitation?.institution_id || null,
+  institution_id:
+    props.invitation?.institution_id ||
+    (isAuth.value ? page.props.auth.user.institution_id : null),
   selectedArea: null,
   role: props.invitation?.role?.name || "Postulante",
-  call_id: props.invitation?.call_id || props.call_id,
+  call_id: props.invitation?.call_id || props.call_id || null,
   invite_token: props.invitation?.token || null,
 });
 
@@ -59,16 +71,19 @@ const showPassword = ref(false);
 const showPasswordConfirm = ref(false);
 
 // --- LÓGICA DE BÚSQUEDA DE INSTITUCIONES ---
-// Si hay invitación, prellenamos el buscador con el nombre de la institución
 const searchInstitution = ref(
-  props.invitation ? props.invitation.institution.name : ""
+  props.invitation
+    ? props.invitation.institution.name
+    : isAuth.value && page.props.auth.user.institution
+    ? page.props.auth.user.institution.name
+    : ""
 );
 const showInstitutionDropdown = ref(false);
 const results = ref([]);
 let searchTimeout = null;
 
 const searchInstitutions = (query) => {
-  if (hasInvitation.value) return; // Si hay invitación, no buscamos
+  if (hasInvitation.value) return;
   if (searchTimeout) clearTimeout(searchTimeout);
   if (!query || query.length < 2) {
     results.value = [];
@@ -85,7 +100,7 @@ const searchInstitutions = (query) => {
 };
 
 watch(searchInstitution, (newVal) => {
-  if (hasInvitation.value) return; // Si hay invitación, no hacemos nada
+  if (hasInvitation.value) return;
   const currentSelected = results.value.find(
     (i) => i.id === form.institution_id
   );
@@ -116,7 +131,33 @@ const hideInstitutionDropdown = () => {
 };
 
 const submit = () => {
-  // Solo validamos la institución si NO hay invitación
+  // Validación de convocatoria
+  if (needsCallSelection.value && !form.call_id) {
+    Swal.fire({
+      title: "Atención",
+      text: "Debes seleccionar una convocatoria para continuar",
+      icon: "warning",
+      confirmButtonColor: "#1B396A",
+    });
+    return;
+  }
+
+  // Si ya está logueado, usamos la ruta de inscripción directa
+  if (isAuth.value) {
+    form.post(route("calls.enroll"), {
+      onSuccess: () => {
+        Swal.fire({
+          title: "¡Inscrito!",
+          text: "Te has inscrito a la convocatoria exitosamente.",
+          icon: "success",
+          confirmButtonColor: "#1B396A",
+        });
+      },
+    });
+    return;
+  }
+
+  // Validación de institución para usuarios nuevos
   if (!hasInvitation.value && !form.institution_id) {
     Swal.fire({
       title: "Atención",
@@ -126,6 +167,7 @@ const submit = () => {
     });
     return;
   }
+
   form.post(route("register.postulantes"));
 };
 
@@ -156,6 +198,11 @@ const getCurp = () => {
       form.reset("name");
       isLoading.value = false;
     });
+};
+
+const goToLogin = () => {
+  // Redirigimos a una ruta que guardará el ID y nos llevará al login
+  window.location.href = route("login.with.call", { call_id: form.call_id });
 };
 
 const filterAreas = () => {
@@ -195,6 +242,7 @@ watch(() => form.selectedArea, filterAreas);
       <div
         class="relative z-10 w-full max-w-xl bg-white rounded-2xl shadow-[0_10px_40px_rgba(0,0,0,0.08)] border border-gray-100 overflow-hidden"
       >
+        <!-- Esquinas decorativas -->
         <div
           class="absolute top-0 left-0 w-28 h-16 bg-[#1B396A] z-0"
           style="clip-path: polygon(0 0, 100% 0, 0 100%)"
@@ -207,18 +255,59 @@ watch(() => form.selectedArea, filterAreas);
           />
         </div>
 
+        <!-- Título -->
         <div class="pt-8 pb-4 px-6 border-b border-gray-100 relative z-10">
           <h1 class="text-xl font-extrabold text-[#1B396A] text-center">
-            Crear Cuenta
+            {{ isAuth ? "Inscripción a Convocatoria" : "Crear Cuenta" }}
           </h1>
           <p class="text-xs text-gray-500 mt-1 text-center">
-            Ingresa tus datos para registrarte en el evento
+            {{
+              isAuth
+                ? "Completa los datos para inscribirte al evento"
+                : "Ingresa tus datos para registrarte en el evento"
+            }}
           </p>
         </div>
 
-        <!-- BANNER DE LA CONVOCATORIA (Soporta invitación o URL directa) -->
+        <!-- MENSAJE SI YA ESTÁ LOGUEADO -->
         <div
-          v-if="selected_call || (invitation && invitation.call)"
+          v-if="isAuth"
+          class="mx-6 mt-4 p-3 bg-green-50 border border-green-200 rounded-lg text-green-800 text-sm"
+        >
+          Hola <strong>{{ page.props.auth.user.name }}</strong
+          >, ya tienes una cuenta activa. Solo elige tu rol y área para
+          inscribirte a esta nueva convocatoria.
+        </div>
+
+        <!-- SELECTOR DE CONVOCATORIA (Si no viene predefinida) -->
+        <div
+          v-if="needsCallSelection"
+          class="mx-6 mt-4 p-4 bg-gray-50 border border-gray-200 rounded-lg"
+        >
+          <label class="block text-xs font-bold text-gray-700 mb-1">
+            Selecciona la Convocatoria: <span class="text-red-500">*</span>
+          </label>
+          <select
+            v-model="form.call_id"
+            class="w-full bg-white border border-gray-300 text-gray-700 text-sm rounded-lg focus:ring-[#1B396A] focus:border-[#1B396A] block p-2 transition-colors"
+          >
+            <option :value="null" disabled selected>
+              Elige una convocatoria...
+            </option>
+            <option
+              v-for="call in available_calls"
+              :key="call.id"
+              :value="call.id"
+            >
+              {{ call.title || call.name }}
+            </option>
+          </select>
+          <JetInputError class="mt-1" :message="form.errors.call_id" />
+        </div>
+
+        <!-- BANNER DE LA CONVOCATORIA (Solo si ya está seleccionada) -->
+        <div
+          v-else-if="selected_call || (invitation && invitation.call)"
           class="mx-6 mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg flex items-start gap-3"
         >
           <svg
@@ -241,7 +330,7 @@ watch(() => form.selectedArea, filterAreas);
             </p>
             <p class="text-sm font-semibold text-blue-900">
               {{
-                invitation?.call?.name ||
+                invitation?.call?.title ||
                 selected_call?.title ||
                 selected_call?.name
               }}
@@ -255,113 +344,116 @@ watch(() => form.selectedArea, filterAreas);
         >
           <FormValidationErrors />
 
-          <div>
-            <label class="block text-xs font-bold text-gray-700 mb-1"
-              >CURP:</label
-            >
-            <div class="flex gap-2">
-              <input
-                v-model="form.curp"
-                maxlength="18"
-                placeholder="Tu curp"
-                class="w-full bg-gray-50 border border-gray-200 text-gray-900 text-sm rounded-lg focus:ring-[#1B396A] focus:border-[#1B396A] block p-2 uppercase transition-colors"
-              />
-              <button
-                type="button"
-                @click="getCurp()"
-                class="bg-[#1B396A] text-white px-3 py-2 rounded-lg font-medium text-xs hover:bg-[#132A4F] transition-colors shadow-sm flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <BaseIcon :path="mdiMagnify" size="14" /> Buscar
-              </button>
-            </div>
-            <JetInputError class="mt-1" :message="form.errors.curp" />
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- 👇 CAMPOS EXCLUSIVOS PARA USUARIOS NUEVOS 👇 -->
+          <template v-if="!isAuth">
             <div>
               <label class="block text-xs font-bold text-gray-700 mb-1"
-                >Nombre Completo:</label
+                >CURP:</label
               >
-              <input
-                v-model="form.name"
-                required
-                placeholder="Tu nombre"
-                class="w-full bg-gray-50 border border-gray-200 text-gray-900 text-sm rounded-lg focus:ring-[#1B396A] focus:border-[#1B396A] block p-2 transition-colors"
-              />
-              <JetInputError class="mt-1" :message="form.errors.name" />
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-gray-700 mb-1"
-                >Correo Electrónico:</label
-              >
-              <input
-                v-model="form.email"
-                type="email"
-                required
-                placeholder="correo@ejemplo.com"
-                class="w-full bg-gray-50 border border-gray-200 text-gray-900 text-sm rounded-lg focus:ring-[#1B396A] focus:border-[#1B396A] block p-2 transition-colors"
-              />
-              <JetInputError class="mt-1" :message="form.errors.email" />
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs font-bold text-gray-700 mb-1"
-                >Contraseña:</label
-              >
-              <div class="relative">
+              <div class="flex gap-2">
                 <input
-                  v-model="form.password"
-                  :type="showPassword ? 'text' : 'password'"
-                  required
-                  placeholder="••••••••"
-                  class="w-full bg-gray-50 border border-gray-200 text-gray-900 text-sm rounded-lg focus:ring-[#1B396A] focus:border-[#1B396A] block p-2 pr-8 transition-colors"
+                  v-model="form.curp"
+                  maxlength="18"
+                  placeholder="Tu curp"
+                  class="w-full bg-gray-50 border border-gray-200 text-gray-900 text-sm rounded-lg focus:ring-[#1B396A] focus:border-[#1B396A] block p-2 uppercase transition-colors"
                 />
                 <button
                   type="button"
-                  @click="showPassword = !showPassword"
-                  class="absolute inset-y-0 right-0 pr-2 flex items-center text-gray-400 hover:text-gray-600"
+                  @click="getCurp()"
+                  class="bg-[#1B396A] text-white px-3 py-2 rounded-lg font-medium text-xs hover:bg-[#132A4F] transition-colors shadow-sm flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <BaseIcon
-                    :path="showPassword ? mdiEyeOff : mdiEye"
-                    size="16"
-                  />
+                  <BaseIcon :path="mdiMagnify" size="14" /> Buscar
                 </button>
               </div>
-              <JetInputError class="mt-1" :message="form.errors.password" />
+              <JetInputError class="mt-1" :message="form.errors.curp" />
             </div>
-            <div>
-              <label class="block text-xs font-bold text-gray-700 mb-1"
-                >Confirmar Contraseña:</label
-              >
-              <div class="relative">
-                <input
-                  v-model="form.password_confirmation"
-                  :type="showPasswordConfirm ? 'text' : 'password'"
-                  required
-                  placeholder="••••••••"
-                  class="w-full bg-gray-50 border border-gray-200 text-gray-900 text-sm rounded-lg focus:ring-[#1B396A] focus:border-[#1B396A] block p-2 pr-8 transition-colors"
-                />
-                <button
-                  type="button"
-                  @click="showPasswordConfirm = !showPasswordConfirm"
-                  class="absolute inset-y-0 right-0 pr-2 flex items-center text-gray-400 hover:text-gray-600"
-                >
-                  <BaseIcon
-                    :path="showPasswordConfirm ? mdiEyeOff : mdiEye"
-                    size="16"
-                  />
-                </button>
-              </div>
-              <JetInputError
-                class="mt-1"
-                :message="form.errors.password_confirmation"
-              />
-            </div>
-          </div>
 
-          <!-- INSTITUCIÓN (Bloqueada si hay invitación) -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-gray-700 mb-1"
+                  >Nombre Completo:</label
+                >
+                <input
+                  v-model="form.name"
+                  required
+                  placeholder="Tu nombre"
+                  class="w-full bg-gray-50 border border-gray-200 text-gray-900 text-sm rounded-lg focus:ring-[#1B396A] focus:border-[#1B396A] block p-2 transition-colors"
+                />
+                <JetInputError class="mt-1" :message="form.errors.name" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-gray-700 mb-1"
+                  >Correo Electrónico:</label
+                >
+                <input
+                  v-model="form.email"
+                  type="email"
+                  required
+                  placeholder="correo@ejemplo.com"
+                  class="w-full bg-gray-50 border border-gray-200 text-gray-900 text-sm rounded-lg focus:ring-[#1B396A] focus:border-[#1B396A] block p-2 transition-colors"
+                />
+                <JetInputError class="mt-1" :message="form.errors.email" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-bold text-gray-700 mb-1"
+                  >Contraseña:</label
+                >
+                <div class="relative">
+                  <input
+                    v-model="form.password"
+                    :type="showPassword ? 'text' : 'password'"
+                    required
+                    placeholder="••••••••"
+                    class="w-full bg-gray-50 border border-gray-200 text-gray-900 text-sm rounded-lg focus:ring-[#1B396A] focus:border-[#1B396A] block p-2 pr-8 transition-colors"
+                  />
+                  <button
+                    type="button"
+                    @click="showPassword = !showPassword"
+                    class="absolute inset-y-0 right-0 pr-2 flex items-center text-gray-400 hover:text-gray-600"
+                  >
+                    <BaseIcon
+                      :path="showPassword ? mdiEyeOff : mdiEye"
+                      size="16"
+                    />
+                  </button>
+                </div>
+                <JetInputError class="mt-1" :message="form.errors.password" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-gray-700 mb-1"
+                  >Confirmar Contraseña:</label
+                >
+                <div class="relative">
+                  <input
+                    v-model="form.password_confirmation"
+                    :type="showPasswordConfirm ? 'text' : 'password'"
+                    required
+                    placeholder="••••••••"
+                    class="w-full bg-gray-50 border border-gray-200 text-gray-900 text-sm rounded-lg focus:ring-[#1B396A] focus:border-[#1B396A] block p-2 pr-8 transition-colors"
+                  />
+                  <button
+                    type="button"
+                    @click="showPasswordConfirm = !showPasswordConfirm"
+                    class="absolute inset-y-0 right-0 pr-2 flex items-center text-gray-400 hover:text-gray-600"
+                  >
+                    <BaseIcon
+                      :path="showPasswordConfirm ? mdiEyeOff : mdiEye"
+                      size="16"
+                    />
+                  </button>
+                </div>
+                <JetInputError
+                  class="mt-1"
+                  :message="form.errors.password_confirmation"
+                />
+              </div>
+            </div>
+          </template>
+
+          <!-- 👇 CAMPOS COMPARTIDOS (Institución, Áreas, Roles) 👇 -->
           <div class="relative">
             <label class="block text-xs font-bold text-gray-700 mb-1"
               >Institución de Procedencia:</label
@@ -391,10 +483,8 @@ watch(() => form.selectedArea, filterAreas);
                 required
               />
             </div>
-
             <input type="hidden" v-model="form.institution_id" required />
 
-            <!-- Dropdown solo visible si NO hay invitación -->
             <ul
               v-if="
                 !hasInvitation &&
@@ -473,7 +563,6 @@ watch(() => form.selectedArea, filterAreas);
             </div>
           </div>
 
-          <!-- ROLES (Bloqueados si hay invitación) -->
           <div class="pt-1">
             <label class="block text-xs font-bold text-gray-700 mb-2"
               >¿Cuál será tu participación?</label
@@ -504,23 +593,32 @@ watch(() => form.selectedArea, filterAreas);
             <JetInputError class="mt-1" :message="form.errors.role" />
           </div>
 
+          <!-- FOOTER DEL FORMULARIO -->
           <div
             class="pt-4 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-3 mt-4 relative z-10"
           >
-            <p class="text-[11px] text-gray-500 order-2 sm:order-1">
+            <p
+              v-if="!isAuth"
+              class="text-[11px] text-gray-500 order-2 sm:order-1"
+            >
               ¿Ya tienes cuenta?
-              <Link
-                href="/login"
+              <!-- 👇 CAMBIA EL LINK POR UN BOTÓN O UN @CLICK -->
+              <button
+                type="button"
+                @click="goToLogin"
                 class="text-[#1B396A] font-bold hover:underline"
-                >Inicia Sesión</Link
               >
+                Inicia Sesión e Inscríbete
+              </button>
             </p>
+            <div v-else class="order-2 sm:order-1"></div>
+
             <button
               type="submit"
               :disabled="form.processing"
               class="w-full sm:w-auto bg-[#1B396A] text-white px-5 py-2.5 rounded-lg font-bold text-xs hover:bg-[#132A4F] transition-all shadow-md disabled:opacity-50 order-1 sm:order-2"
             >
-              Crear cuenta
+              {{ isAuth ? "Inscribirme a la Convocatoria" : "Crear cuenta" }}
             </button>
           </div>
         </form>

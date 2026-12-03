@@ -33,7 +33,6 @@ const isSuperAdmin = computed(() => {
   return roles.some((r) => r.name === "SuperAdmin" || r.name === "Super Admin");
 });
 
-// NUEVA VARIABLE: Para controlar la visibilidad de los filtros avanzados
 const canFilter = computed(() => isAdmin.value || isSuperAdmin.value);
 
 const canCreate = computed(() => useCan("article.store"));
@@ -90,8 +89,39 @@ const handleClickOutside = (event) => {
   }
 };
 
-onMounted(() => document.addEventListener("click", handleClickOutside));
-onUnmounted(() => document.removeEventListener("click", handleClickOutside));
+// --- MODAL PARA VER TÍTULO COMPLETO ---
+const showTitleModal = ref(false);
+const modalTitle = ref("");
+
+const openTitleModal = (title) => {
+  modalTitle.value = title;
+  showTitleModal.value = true;
+};
+
+const closeTitleModal = () => {
+  showTitleModal.value = false;
+  modalTitle.value = "";
+};
+
+// Helper para detectar si el título es "largo" (ajustado a 20 caracteres para el nuevo diseño)
+const isLongTitle = (title) => {
+  if (!title) return false;
+  return title.length > 20;
+};
+
+const handleEscape = (e) => {
+  if (e.key === "Escape") closeTitleModal();
+};
+
+onMounted(() => {
+  document.addEventListener("click", handleClickOutside);
+  document.addEventListener("keydown", handleEscape);
+});
+
+onUnmounted(() => {
+  document.removeEventListener("click", handleClickOutside);
+  document.removeEventListener("keydown", handleEscape);
+});
 
 // --- ACCIONES ---
 const filterSearch = () => {
@@ -260,7 +290,7 @@ const getPaginatorLabel = (label) => {
       <div class="mb-6">
         <div class="flex flex-col md:flex-row items-center gap-4 w-full mb-6">
           
-          <!-- Buscador (El ancho se adapta si el filtro está oculto) -->
+          <!-- Buscador -->
           <div class="relative w-full" :class="canFilter ? 'md:w-[400px]' : 'md:w-[500px]'">
             <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
               <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
@@ -268,7 +298,7 @@ const getPaginatorLabel = (label) => {
             <input type="search" v-model="search" @keyup.enter="filterSearch" class="bg-white border border-gray-300 text-gray-900 text-sm rounded-full focus:ring-[#15396F] focus:border-[#15396F] block w-full pl-11 p-2.5 placeholder-gray-400 shadow-sm" placeholder="Buscar..." />
           </div>
 
-          <!-- Dropdown Filtro (SOLO ADMIN Y SUPERADMIN) -->
+          <!-- Dropdown Filtro -->
           <div v-if="canFilter" class="relative w-full md:w-[250px]" ref="dropdownRef">
             <button @click="isDropdownOpen = !isDropdownOpen" type="button" class="flex items-center justify-between gap-2 bg-[#e6f0ff] border border-[#a3c4f3] text-[#15396F] font-medium text-sm rounded-full px-5 py-2.5 shadow-sm hover:bg-[#d0e1ff] transition-colors w-full">
               <div class="flex items-center gap-2">
@@ -294,7 +324,7 @@ const getPaginatorLabel = (label) => {
             </div>
           </div>
 
-          <!-- Botón Limpiar (SOLO ADMIN Y SUPERADMIN) -->
+          <!-- Botón Limpiar -->
           <button v-if="canFilter" @click="cleanFilters" type="button" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-500 p-2.5 rounded-xl shadow-sm transition-colors flex-shrink-0" title="Limpiar filtros">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
           </button>
@@ -318,55 +348,78 @@ const getPaginatorLabel = (label) => {
           <table class="w-full text-sm text-left text-gray-500">
             <thead class="text-xs text-white uppercase bg-[#15396F]">
               <tr>
-                <th scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Identificador</th>
-                <th scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50 w-1/4 min-w-[250px]">Título</th>
-                <th v-if="!isPostulante" scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Tipo</th>
-                <th scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Convocatoria</th>
-                <th v-if="!isPostulante" scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Institución / Postulante</th>
-                <th v-if="!isPostulante" scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Programa / Área</th>
-                <th v-if="currentRouteName === 'article.qualify'" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Estatus Eval.</th>
-                <th v-else class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Estatus</th>
-                <th scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50">Comprobante</th>
-                <th scope="col" class="px-4 py-4 font-semibold text-center border-l border-blue-800/50 w-24">Acciones</th>
+                <th scope="col" class="px-2 py-2.5 font-semibold text-center border-l border-blue-800/50">Identificador</th>
+                <!-- Ancho del título reducido -->
+                <th scope="col" class="px-2 py-2.5 font-semibold text-center border-l border-blue-800/50 w-[150px] min-w-[150px]">Título</th>
+                <th v-if="!isPostulante" scope="col" class="px-2 py-2.5 font-semibold text-center border-l border-blue-800/50">Tipo</th>
+                <th scope="col" class="px-2 py-2.5 font-semibold text-center border-l border-blue-800/50">Convocatoria</th>
+                <th v-if="!isPostulante" scope="col" class="px-2 py-2.5 font-semibold text-center border-l border-blue-800/50">Institución / Postulante</th>
+                <th v-if="!isPostulante" scope="col" class="px-2 py-2.5 font-semibold text-center border-l border-blue-800/50">Programa / Área</th>
+                <th v-if="currentRouteName === 'article.qualify'" class="px-2 py-2.5 font-semibold text-center border-l border-blue-800/50">Estatus Eval.</th>
+                <th v-else class="px-2 py-2.5 font-semibold text-center border-l border-blue-800/50">Estatus</th>
+                <th scope="col" class="px-2 py-2.5 font-semibold text-center border-l border-blue-800/50">Comprobante</th>
+                <th scope="col" class="px-2 py-2.5 font-semibold text-center border-l border-blue-800/50 w-24">Acciones</th>
               </tr>
             </thead>
             <tbody>
               <template v-if="articles && articles.data && articles.data.length > 0">
+                <!-- Se redujo el padding de las celdas para que no haya tanto espacio en blanco -->
                 <tr v-for="item in articles.data" :key="item.id" class="bg-white border-b border-gray-100 hover:bg-gray-50 transition-colors">
-                  <td class="px-4 py-4 text-gray-700 text-center border-l border-gray-100">{{ item.folio }}</td>
-                  <td class="px-4 py-4 text-gray-800 font-medium border-l border-gray-100" :title="item.title">{{ limitText(item.title, 60) }}</td>
-                  <td v-if="!isPostulante" class="px-4 py-4 text-gray-600 text-center border-l border-gray-100">{{ item.article_type?.name ?? "Sin tipo" }}</td>
-                  <td class="px-4 py-4 text-gray-600 text-center border-l border-gray-100">{{ item.call_name }}</td>
-                  <td v-if="!isPostulante" class="px-4 py-4 text-center border-l border-gray-100">
-                    <div class="font-semibold text-gray-800">{{ item.institution_name }}</div>
-                    <div class="text-xs text-gray-500 mt-0.5">{{ item.postulant_name }}</div>
+                  <td class="px-2 py-1.5 text-gray-700 text-center border-l border-gray-100 text-xs">{{ item.folio }}</td>
+                  
+                  <!-- CELDA DEL TÍTULO TOTALMENTE COMPACTA -->
+                  <td class="px-2 py-1.5 text-gray-800 font-medium border-l border-gray-100">
+                    <div class="flex items-center justify-center gap-1 w-full">
+                      <span class="truncate text-xs" :title="item.title">
+                        {{ limitText(item.title, 24) }}
+                      </span>
+                      <button
+                        v-if="isLongTitle(item.title)"
+                        @click="openTitleModal(item.title)"
+                        type="button"
+                        class="flex-shrink-0 p-0.5 text-gray-400 hover:text-[#15396F] hover:bg-blue-50 rounded transition-colors"
+                        title="Ver título completo"
+                      >
+                        <!-- Icono de 3 puntos (Más opciones) -->
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                          <path d="M6 10c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm12 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm-6 0c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
+                        </svg>
+                      </button>
+                    </div>
                   </td>
-                  <td v-if="!isPostulante" class="px-4 py-4 text-center border-l border-gray-100">
-                    <div class="font-semibold text-gray-800">{{ item.program }}</div>
-                    <div class="text-xs text-gray-500 mt-0.5">{{ item.area }}</div>
+                  
+                  <td v-if="!isPostulante" class="px-2 py-1.5 text-gray-600 text-center border-l border-gray-100 text-xs">{{ item.article_type?.name ?? "Sin tipo" }}</td>
+                  <td class="px-2 py-1.5 text-gray-600 text-center border-l border-gray-100 text-xs">{{ item.call_name }}</td>
+                  <td v-if="!isPostulante" class="px-2 py-1.5 text-center border-l border-gray-100">
+                    <div class="font-semibold text-gray-800 text-xs">{{ item.institution_name }}</div>
+                    <div class="text-[10px] text-gray-500 mt-0.5">{{ item.postulant_name }}</div>
                   </td>
-                  <td v-if="currentRouteName === 'article.qualify'" class="px-4 py-4 text-center border-l border-gray-100">
-                    <span v-if="item.statusReviewer" class="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-full text-xs font-bold bg-emerald-100 text-emerald-600"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Evaluado</span>
-                    <span v-else class="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-full text-xs font-bold bg-amber-100 text-amber-600"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Pendiente</span>
+                  <td v-if="!isPostulante" class="px-2 py-1.5 text-center border-l border-gray-100">
+                    <div class="font-semibold text-gray-800 text-xs">{{ item.program }}</div>
+                    <div class="text-[10px] text-gray-500 mt-0.5">{{ item.area }}</div>
                   </td>
-                  <td v-else class="px-4 py-4 text-center border-l border-gray-100">
-                    <span class="inline-flex items-center gap-1.5 py-1.5 px-3 rounded-full text-xs font-bold" :class="item.status.class">{{ item.status.name }}</span>
+                  <td v-if="currentRouteName === 'article.qualify'" class="px-2 py-1.5 text-center border-l border-gray-100">
+                    <span v-if="item.statusReviewer" class="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-600"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Evaluado</span>
+                    <span v-else class="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-600"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Pendiente</span>
                   </td>
-                  <td class="px-4 py-4 text-gray-600 text-center border-l border-gray-100">{{ item.paymentVoucherStatus?.name ?? "N/A" }}</td>
+                  <td v-else class="px-2 py-1.5 text-center border-l border-gray-100">
+                    <span class="inline-flex items-center gap-1.5 py-1 px-2.5 rounded-full text-[10px] font-bold" :class="item.status.class">{{ item.status.name }}</span>
+                  </td>
+                  <td class="px-2 py-1.5 text-gray-600 text-center border-l border-gray-100 text-xs">{{ item.paymentVoucherStatus?.name ?? "N/A" }}</td>
                   
                   <!-- ACCIONES -->
-                  <td class="px-4 py-4 border-l border-gray-100">
-                    <div class="flex justify-center gap-2">
-                      <Link :href="route(`${routeName}show`, item.id)" class="bg-[#15396F] hover:bg-[#0f2853] text-white p-2 rounded-lg shadow-sm transition-colors" title="Ver">
-                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
+                  <td class="px-2 py-1.5 border-l border-gray-100">
+                    <div class="flex justify-center gap-1.5">
+                      <Link :href="route(`${routeName}show`, item.id)" class="bg-[#15396F] hover:bg-[#0f2853] text-white p-1.5 rounded-lg shadow-sm transition-colors" title="Ver">
+                        <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
                       </Link>
 
                       <template v-if="!isPostulante">
-                        <button v-if="canEdit(item.id)" @click="confirmEditContribution(item.id)" class="bg-[#0d6efd] hover:bg-blue-700 text-white p-2 rounded-lg shadow-sm transition-colors" title="Editar">
-                          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+                        <button v-if="canEdit(item.id)" @click="confirmEditContribution(item.id)" class="bg-[#0d6efd] hover:bg-blue-700 text-white p-1.5 rounded-lg shadow-sm transition-colors" title="Editar">
+                          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
                         </button>
-                        <button v-if="canDelete" @click="confirmDelete(item.id)" class="bg-red-500 hover:bg-red-600 text-white p-2 rounded-lg shadow-sm transition-colors" title="Eliminar">
-                          <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                        <button v-if="canDelete" @click="confirmDelete(item.id)" class="bg-red-500 hover:bg-red-600 text-white p-1.5 rounded-lg shadow-sm transition-colors" title="Eliminar">
+                          <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
                         </button>
                       </template>
                     </div>
@@ -374,7 +427,7 @@ const getPaginatorLabel = (label) => {
                 </tr>
               </template>
               <tr v-else>
-                <td :colspan="isPostulante ? 6 : 9" class="px-4 py-8 text-center text-gray-500">No se encontraron artículos.</td>
+                <td :colspan="isPostulante ? 6 : 9" class="px-4 py-6 text-center text-gray-500 text-xs">No se encontraron artículos.</td>
               </tr>
             </tbody>
           </table>
@@ -391,7 +444,8 @@ const getPaginatorLabel = (label) => {
             <div class="flex items-center gap-3 bg-[#f4f7f9] border border-gray-200 px-4 py-2.5 rounded-xl shadow-sm w-full lg:w-auto flex-shrink-0">
               <div class="w-7 h-7 rounded-full bg-[#15396F] flex items-center justify-center flex-shrink-0 shadow-sm"><span class="text-white text-sm font-serif font-bold italic">i</span></div>
               <div class="text-[13px] text-gray-500 leading-tight">
-                Mostrando registros del <span class="font-bold text-[#15396F]">{{ articles.from || 0 }}</span> al <span class="font-bold text-[#15396F]">{{ articles.to || 0 }}</span><br /> de un total de <span class="font-bold text-[#15396F]">{{ articles.total || 0 }}</span> registros
+                Mostrando registros del <span class="font-bold text-[#15396F]">{{ articles.from || 0 }}</span> al <span class="font-bold text-[#15396F]">{{ articles.to || 0 }}</span><br />
+                de un total de <span class="font-bold text-[#15396F]">{{ articles.total || 0 }}</span> registros
               </div>
             </div>
             <div class="flex flex-wrap items-center justify-center lg:justify-end gap-2 w-full lg:max-w-[500px]">
@@ -411,6 +465,76 @@ const getPaginatorLabel = (label) => {
       <div class="vl-parent">
         <loading v-model:active="isLoading" :can-cancel="false" :is-full-page="true" />
       </div>
+
+      <!-- MODAL FLOTANTE: TÍTULO COMPLETO -->
+      <Teleport to="body">
+        <Transition
+          enter-active-class="transition ease-out duration-200"
+          enter-from-class="opacity-0"
+          enter-to-class="opacity-100"
+          leave-active-class="transition ease-in duration-150"
+          leave-from-class="opacity-100"
+          leave-to-class="opacity-0"
+        >
+          <div
+            v-if="showTitleModal"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
+            @click.self="closeTitleModal"
+          >
+            <Transition
+              enter-active-class="transition ease-out duration-200"
+              enter-from-class="opacity-0 scale-95"
+              enter-to-class="opacity-100 scale-100"
+              leave-active-class="transition ease-in duration-150"
+              leave-from-class="opacity-100 scale-100"
+              leave-to-class="opacity-0 scale-95"
+            >
+              <div
+                v-if="showTitleModal"
+                class="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-md overflow-hidden"
+              >
+                <!-- Header -->
+                <div class="flex items-center justify-between px-5 py-3 bg-[#15396F]">
+                  <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
+                    </svg>
+                    Título del artículo
+                  </h3>
+                  <button
+                    @click="closeTitleModal"
+                    type="button"
+                    class="text-white/80 hover:text-white transition-colors p-1 rounded-md hover:bg-white/10"
+                    title="Cerrar"
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                  </button>
+                </div>
+
+                <!-- Body -->
+                <div class="px-5 py-4">
+                  <p class="text-sm text-gray-800 leading-relaxed break-words whitespace-pre-line">
+                    {{ modalTitle }}
+                  </p>
+                </div>
+
+                <!-- Footer -->
+                <div class="px-5 py-3 bg-gray-50 border-t border-gray-100 flex justify-end">
+                  <button
+                    @click="closeTitleModal"
+                    type="button"
+                    class="px-4 py-1.5 text-sm font-medium text-white bg-[#15396F] hover:bg-[#0f2853] rounded-full transition-colors shadow-sm"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            </Transition>
+          </div>
+        </Transition>
+      </Teleport>
     </LayoutMain>
   </div>
 </template>

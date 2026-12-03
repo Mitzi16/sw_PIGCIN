@@ -36,17 +36,21 @@ class ArticlesExport implements FromQuery, WithHeadings, WithMapping
             $query->whereIn('article_type_id', $this->typeIds);
         }
 
-        // 👇 Filtros por rol (Admin: convocatoria + institución)
-        if (!empty($this->filters['call_id'])) {
+        // 👇 Filtro por rol (Admin: SOLO convocatorias asignadas)
+        // Ya NO se filtra por institución.
+        if (!empty($this->filters['call_ids'])) {
+            $query->whereIn('call_id', $this->filters['call_ids']);
+        } elseif (!empty($this->filters['call_id'])) {
+            // Compatibilidad si en algún lado aún mandan 'call_id' singular
             $query->where('call_id', $this->filters['call_id']);
         }
 
-        // ✅ Correcto
-        if (!empty($this->filters['institution_id'])) {
-            $query->whereHas('authors', function ($q) {
-                $q->where('institution_id', $this->filters['institution_id']);
-            });
-        }
+        // ❌ Eliminado el filtro por institution_id:
+        // if (!empty($this->filters['institution_id'])) {
+        //     $query->whereHas('authors', function ($q) {
+        //         $q->where('institution_id', $this->filters['institution_id']);
+        //     });
+        // }
 
         return $query;
     }

@@ -1,564 +1,480 @@
 <script setup>
-import { useForm, Link } from "@inertiajs/vue3";
-import { computed, ref } from "vue";
-import {
-  mdiFileDocumentOutline,
-  mdiClose,
-  mdiMagnify,
-  mdiLinkVariant,
-  mdiInformationOutline,
-  mdiFilePdfBox,
-  mdiImageOutline,
-  mdiTrashCan,
-  mdiCheckCircle,
-  mdiUpload,
-} from "@mdi/js";
-import BaseIcon from "@/Components/BaseIcon.vue";
-import InputError from "@/Components/InputError.vue";
 import LayoutMain from "@/Layouts/LayoutMain.vue";
+import { Link, Head, useForm } from "@inertiajs/vue3";
+import { computed, watch, ref, provide, onMounted } from "vue";
+import InputError from "@/Components/InputError.vue";
+import Select from "@/Components/Select.vue";
+import axios from "axios";
+import Swal from "sweetalert2";
 
 const props = defineProps({
+  name: { type: String, default: "Edit" },
   title: { type: String, required: true },
   routeName: { type: String, required: true },
-  call: { type: Object, default: null },
-  institutions: { type: Array, default: () => [] },
+  calls: { type: Object, default: () => ({}) },
+  article: { type: Object, required: true }, // El artículo a editar
+  areas: { type: Object, default: () => ({}) },
+  articleTypes: { type: Array, default: () => [] },
+  institutions: { type: Array, default: () => [] }, // Instituciones precargadas
+  canEditObserved: { type: Boolean, default: false },
 });
 
-const isEdit = computed(() => !!props.call);
-
-// Referencias para los inputs de archivos ocultos
-const fileInput = ref(null);
-const imageInput = ref(null);
+// Listas reactivas
+const availableArticleTypes = ref(props.articleTypes);
+const availableAreas = ref([]);
+const allSubAreas = ref([]);
+const filteredSubAreas = ref([]);
+const results = ref(props.institutions || []);
 
 const form = useForm({
-  _method: isEdit.value ? "patch" : "post",
-  title: props.call?.title ?? "",
-  description: props.call?.description ?? "",
-  institution_id: props.call?.institution_id ?? "",
-  status: props.call?.status ?? true,
-  url: props.call?.url ?? "",
+  _method: "patch", // Necesario para actualizar
+  title: props.article.title,
+  abstract: props.article.abstract,
+  key_works: props.article.key_works,
+  knowledge_area_id: props.article.knowledge_area_id,
+  article_status_id: 6, // Se enviará al backend
+  call_id: props.article.call_id,
   file: null,
-  image: null,
-  delete_file: false, // Para avisar al backend si se quiere borrar el archivo
-  delete_image: false,
+  authors: props.article.authors ? props.article.authors.map(a => ({ ...a })) : [],
+  article_type_id: props.article.article_type_id,
+  selectedArea: props.article.knowledge_area?.parent_id || null,
 });
 
-const submit = () => {
-  if (isEdit.value) {
-    form.post(route(`${props.routeName}update`, props.call.id));
-  } else {
-    form.post(route(`${props.routeName}store`));
+// Función para cargar catálogos (áreas y tipos) basados en la convocatoria
+const loadCatalogs = async (newCallId) => {
+  if (!newCallId) return;
+
+  try {
+    const url = route("api.calls.catalogs", { call: newCallId });
+    const response = await axios.get(url);
+
+    // Si estamos editando, mantenemos los tipos actuales si existen
+    if (!props.article.article_type_id) {
+      availableArticleTypes.value = response.data.articleTypes || [];
+    }
+    
+    availableAreas.value = response.data.areas || [];
+    allSubAreas.value = response.data.subAreas || [];
+
+    // Filtrar subáreas si ya hay un área seleccionada
+    if (form.selectedArea) {
+      filteredSubAreas.value = allSubAreas.value.filter(
+        (sub) => sub.parent_id === form.selectedArea
+      );
+    }
+  } catch (error) {
+    console.error("Error al cargar catálogos:", error);
   }
 };
 
-// Funciones para los archivos
-const triggerFileInput = () => fileInput.value.click();
-const triggerImageInput = () => imageInput.value.click();
+// Filtrar subáreas cuando se selecciona un área principal
+watch(() => form.selectedArea, (newVal) => {
+  if (newVal !== props.article.knowledge_area?.parent_id) {
+    form.knowledge_area_id = null; // Resetea la subárea si cambia la principal
+  }
+  if (!newVal) {
+    filteredSubAreas.value = [];
+    return;
+  }
+  filteredSubAreas.value = allSubAreas.value.filter(
+    (sub) => sub.parent_id === newVal
+  );
+});
 
-const handleFile = (e) => {
-  form.file = e.target.files[0];
-  form.delete_file = false; // Si sube uno nuevo, cancelamos el borrado
+// Guardar formulario
+const saveForm = () => {
+  form.post(route(`${props.routeName}update`, props.article.id), {
+    forceFormData: true,
+    preserveScroll: true,
+  });
 };
 
-const handleImage = (e) => {
-  form.image = e.target.files[0];
-  form.delete_image = false;
+// Búsqueda de instituciones
+const filterInstitutions = (search) => {
+  if (!search || search.length < 2) {
+    results.value = [];
+    return;
+  }
+
+  const url = `/api/institutions/${search}`;
+  axios
+    .get(url)
+    .then((response) => {
+      results.value = response.data;
+    })
+    .catch((error) => {
+      console.error("Error al buscar institución:", error);
+      results.value = [];
+    });
 };
 
-const removeFile = () => {
-  form.file = null;
-  form.delete_file = true;
-  if (fileInput.value) fileInput.value.value = "";
+const handleFileInput = (event) => {
+  form.file = event.target.files[0];
 };
 
-const removeImage = () => {
-  form.image = null;
-  form.delete_image = true;
-  if (imageInput.value) imageInput.value.value = "";
+const getFileURL = computed(() => {
+  if (form.file !== null) {
+    return URL.createObjectURL(form.file);
+  }
+});
+
+const prefixes = [
+  { id: "Doctor(a)", name: "Doctor(a)" },
+  { id: "Maestro(a)", name: "Maestro(a)" },
+  { id: "Ingeniero(a)", name: "Ingeniero(a)" },
+  { id: "Licenciado(a)", name: "Licenciado(a)" },
+  { id: "Profesor(a)", name: "Profesor(a)" },
+  { id: "Estudiante(a)", name: "Estudiante(a)" },
+];
+
+const addAuthor = () => {
+  if (form.authors.length >= 6) {
+    Swal.fire({
+      title: "ERROR!",
+      text: "No se pueden agregar más de 6 autores",
+      icon: "error",
+      confirmButtonColor: "#15396F",
+      confirmButtonText: "Ok!",
+    });
+    return;
+  }
+
+  form.authors.push({
+    id: Date.now(),
+    is_corresponding: form.authors.length === 0,
+    prefix: null,
+    name: null,
+    surname: null,
+    institution_id: null,
+    email: null,
+  });
 };
+
+const removeAuthor = (index) => {
+  if (form.authors.length <= 1) {
+    Swal.fire({
+      title: "Ups!",
+      text: "Debe haber al menos 1 autor",
+      icon: "warning",
+      confirmButtonColor: "#15396F",
+      confirmButtonText: "Ok",
+    });
+    return;
+  }
+
+  const wasCorresponding = form.authors[index].is_corresponding;
+  form.authors.splice(index, 1);
+
+  if (wasCorresponding && form.authors.length > 0) {
+    form.authors[0].is_corresponding = true;
+  }
+};
+
+const setCorrespondingAuthor = (authorId) => {
+  form.authors.forEach((author) => {
+    author.is_corresponding = author.id === authorId;
+  });
+};
+
+const getErrorMessage = (index, field) => {
+  const errorKey = `authors.${index}.${field}`;
+  return form.errors[errorKey] ?? null;
+};
+
+const getItem = (id) => {
+  if (id) {
+    return results.value?.find((result) => result.id === id) || props.institutions.find(i => i.id === id);
+  }
+  return null;
+};
+
+provide("calls", props.calls);
+provide("form", form);
+
+onMounted(() => {
+  if (form.call_id) {
+    loadCatalogs(form.call_id);
+  }
+});
 </script>
 
 <template>
-  <LayoutMain>
-    <div class="bg-[#f3f4f6] min-h-screen py-10 flex justify-center">
-      <div class="w-full max-w-4xl">
-        <form
-          @submit.prevent="submit"
-          class="bg-white rounded-xl shadow-xl border border-gray-200 overflow-hidden flex flex-col"
-        >
-          <!-- HEADER PRINCIPAL AZUL -->
-          <div
-            class="bg-[#15396F] px-6 py-4 flex items-center justify-between text-white"
-          >
-            <div class="flex items-center gap-3">
-              <BaseIcon
-                :path="mdiFileDocumentOutline"
-                size="24"
-                class="text-white"
-              />
-              <h1 class="text-lg font-bold tracking-wide">
-                {{
-                  isEdit
-                    ? "Editar convocatoria"
-                    : "Datos y Calendario de la Convocatoria"
-                }}
-              </h1>
+  <div class="bg-slate-50 min-h-screen relative overflow-hidden">
+    <div class="absolute top-0 left-0 w-full h-64 bg-gradient-to-b from-blue-50 to-transparent -z-10"></div>
+
+    <Head :title="title" />
+    <LayoutMain>
+      <form @submit.prevent="saveForm" class="max-w-6xl mx-auto pt-6 pb-24 relative z-10">
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-6">
+          <!-- Header Principal -->
+          <div class="bg-[#15396F] px-6 py-3 flex items-center justify-between text-white">
+            <div class="flex items-center gap-2">
+              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z" />
+              </svg>
+              <h2 class="text-sm font-bold">{{ title }}</h2>
             </div>
-            <Link
-              :href="route(`${routeName}index`)"
-              class="text-white hover:text-red-400 transition-colors"
-            >
-              <BaseIcon :path="mdiClose" size="24" />
+            <Link :href="route(`${routeName}index`)" class="text-white hover:text-red-400 transition-colors">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+              </svg>
             </Link>
           </div>
 
-          <!-- CUERPO DEL FORMULARIO -->
-          <div class="p-8 md:p-10 flex-1">
-            <!-- SECCIÓN 1: DATOS -->
-            <div class="mb-12">
-              <div class="flex items-center gap-3 mb-8">
-                <BaseIcon
-                  :path="mdiFileDocumentOutline"
-                  size="24"
-                  class="text-[#15396F]"
-                />
-                <h2 class="text-xl font-bold text-[#15396F]">
-                  Datos de la convocatoria
-                </h2>
-                <div class="flex-1 h-[1px] bg-gray-200 ml-4"></div>
+          <!-- Contenido del Formulario -->
+          <div class="p-6 space-y-6">
+            <!-- CONVOCATORIA -->
+            <div class="flex flex-col md:flex-row gap-2 md:gap-6 items-start">
+              <label class="w-full md:w-1/4 text-sm font-bold text-gray-800 mt-2">
+                <span class="text-red-500">*</span> Convocatoria:
+              </label>
+              <div class="w-full md:w-3/4">
+                <select
+                  v-model="form.call_id"
+                  class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#15396F] text-sm text-gray-600 bg-gray-50"
+                  required
+                  disabled
+                >
+                  <!-- Deshabilitado porque al editar no se debe cambiar la convocatoria -->
+                  <option v-for="call in calls" :key="call.id" :value="call.id">
+                    {{ call.title || call.name || "Convocatoria #" + call.id }}
+                  </option>
+                </select>
+                <InputError :message="form.errors.call_id" class="mt-1" />
               </div>
+            </div>
 
-              <div class="space-y-6">
-                <!-- Título -->
-                <div
-                  class="flex flex-col md:flex-row items-start md:items-center gap-4"
+            <!-- Título -->
+            <div class="flex flex-col md:flex-row gap-2 md:gap-6 items-start">
+              <label class="w-full md:w-1/4 text-sm font-bold text-gray-800 mt-2">
+                <span class="text-red-500">*</span> Título (Inglés):
+              </label>
+              <div class="w-full md:w-3/4">
+                <input
+                  v-model="form.title"
+                  type="text"
+                  placeholder="Teclea el título del artículo en inglés"
+                  class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#15396F] text-sm text-gray-600 bg-gray-50"
+                  required
+                />
+                <InputError :message="form.errors.title" class="mt-1" />
+              </div>
+            </div>
+
+            <!-- Tipo de Artículo -->
+            <div class="flex flex-col md:flex-row gap-2 md:gap-6 items-start">
+              <label class="w-full md:w-1/4 text-sm font-bold text-gray-800 mt-2">
+                <span class="text-red-500">*</span> Tipo de Artículo:
+              </label>
+              <div class="w-full md:w-3/4">
+                <select
+                  v-model="form.article_type_id"
+                  class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#15396F] text-sm text-gray-600 bg-gray-50 disabled:opacity-50"
+                  required
+                  disabled
                 >
-                  <label
-                    class="w-full md:w-1/4 text-sm font-bold text-gray-800 pt-2 md:pt-0"
-                  >
-                    <span class="text-red-500">*</span> Título:
-                  </label>
-                  <div class="w-full md:w-3/4">
-                    <input
-                      v-model="form.title"
-                      type="text"
-                      placeholder="Nombre de la convocatoria"
-                      class="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#15396F] text-sm text-gray-600 bg-[#f8fafc] outline-none transition-all placeholder-gray-400"
-                      required
-                    />
-                    <InputError :message="form.errors.title" class="mt-1" />
-                  </div>
-                </div>
+                  <!-- Deshabilitado porque al editar el postulante no debe cambiar el tipo -->
+                  <option v-for="type in availableArticleTypes" :key="type.id" :value="type.id">
+                    {{ type.name }}
+                  </option>
+                  <!-- Por si el tipo actual no está en el catálogo por alguna razón -->
+                  <option v-if="!availableArticleTypes.find(t => t.id === form.article_type_id)" :value="form.article_type_id">
+                    {{ props.article.article_type?.name || 'Tipo Actual' }}
+                  </option>
+                </select>
+                <InputError :message="form.errors.article_type_id" class="mt-1" />
+              </div>
+            </div>
 
-                <!-- Descripción -->
-                <div class="flex flex-col md:flex-row items-start gap-4">
-                  <label
-                    class="w-full md:w-1/4 text-sm font-bold text-gray-800 pt-2"
-                  >
-                    <span class="text-red-500">*</span> Descripción:
-                  </label>
-                  <div class="w-full md:w-3/4">
-                    <textarea
-                      v-model="form.description"
-                      rows="4"
-                      placeholder="Descripción de la convocatoria..."
-                      class="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#15396F] text-sm text-gray-600 bg-[#f8fafc] outline-none transition-all resize-none placeholder-gray-400"
-                      required
-                    ></textarea>
-                    <InputError
-                      :message="form.errors.description"
-                      class="mt-1"
-                    />
-                  </div>
-                </div>
+            <!-- Resumen -->
+            <div class="flex flex-col md:flex-row gap-2 md:gap-6 items-start">
+              <label class="w-full md:w-1/4 text-sm font-bold text-gray-800 mt-2">
+                <span class="text-red-500">*</span> Resumen (Inglés):
+              </label>
+              <div class="w-full md:w-3/4">
+                <textarea
+                  v-model="form.abstract"
+                  rows="5"
+                  placeholder="Teclea tu resumen en inglés"
+                  class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#15396F] text-sm text-gray-600 bg-gray-50 resize-none"
+                  required
+                ></textarea>
+                <InputError :message="form.errors.abstract" class="mt-1" />
+              </div>
+            </div>
 
-                <!-- Institución -->
-                <div
-                  class="flex flex-col md:flex-row items-start md:items-center gap-4"
-                >
-                  <label
-                    class="w-full md:w-1/4 text-sm font-bold text-gray-800 pt-2 md:pt-0"
+            <!-- Programas y Áreas -->
+            <div class="flex flex-col md:flex-row gap-2 md:gap-6 items-start">
+              <label class="w-full md:w-1/4 text-sm font-bold text-gray-800 mt-2">
+                Áreas / Programas:
+              </label>
+              <div class="w-full md:w-3/4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <select
+                    v-model="form.selectedArea"
+                    class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#15396F] text-sm text-gray-600 bg-gray-50 disabled:opacity-50"
+                    disabled
                   >
-                    <span class="text-red-500">*</span> Institución:
-                  </label>
-                  <div class="w-full md:w-3/4 relative">
-                    <select
-                      v-model="form.institution_id"
-                      class="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#15396F] text-sm text-gray-600 bg-[#f8fafc] outline-none transition-all appearance-none"
-                      required
-                    >
-                      <option value="" disabled>Buscar institución...</option>
-                      <option
-                        v-for="inst in institutions"
-                        :key="inst.id"
-                        :value="inst.id"
-                      >
-                        {{ inst.name }}
-                      </option>
-                    </select>
-                    <div
-                      class="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
-                    >
-                      <BaseIcon :path="mdiMagnify" size="20" />
-                    </div>
-                    <InputError
-                      :message="form.errors.institution_id"
-                      class="mt-1"
-                    />
-                  </div>
+                    <!-- Deshabilitado al editar -->
+                    <option value="" disabled>Programa de Estudio</option>
+                    <option v-for="area in availableAreas" :key="area.id" :value="area.id">
+                      {{ area.name }}
+                    </option>
+                  </select>
                 </div>
-
-                <!-- Estatus -->
-                <div
-                  class="flex flex-col md:flex-row items-start md:items-center gap-4"
-                >
-                  <label
-                    class="w-full md:w-1/4 text-sm font-bold text-gray-800"
+                <div>
+                  <select
+                    v-model="form.knowledge_area_id"
+                    class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#15396F] text-sm text-gray-600 bg-gray-50 disabled:opacity-50"
+                    required
+                    disabled
                   >
-                    <span class="text-red-500">*</span> Estatus:
-                  </label>
-                  <div class="w-full md:w-3/4 flex items-center gap-3">
-                    <label
-                      class="relative inline-flex items-center cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        v-model="form.status"
-                        class="sr-only peer"
-                      />
-                      <div
-                        class="w-11 h-6 bg-gray-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#15396F]"
-                      ></div>
-                    </label>
-                    <span class="text-sm font-bold text-gray-800">{{
-                      form.status ? "Activa" : "Inactiva"
-                    }}</span>
-                  </div>
-                </div>
-
-                <!-- URL -->
-                <div
-                  class="flex flex-col md:flex-row items-start md:items-center gap-4"
-                >
-                  <label
-                    class="w-full md:w-1/4 text-sm font-bold text-gray-800 pt-2 md:pt-0"
-                  >
-                    URL (opcional):
-                  </label>
-                  <div class="w-full md:w-3/4 relative">
-                    <input
-                      v-model="form.url"
-                      type="url"
-                      placeholder="Ej. https://youtube.com/..."
-                      class="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#15396F] text-sm text-gray-600 bg-[#f8fafc] outline-none transition-all pr-12 placeholder-gray-400"
-                    />
-                    <div
-                      class="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400"
-                    >
-                      <BaseIcon :path="mdiLinkVariant" size="20" />
-                    </div>
-                    <InputError :message="form.errors.url" class="mt-1" />
-                  </div>
+                    <!-- Deshabilitado al editar -->
+                    <option value="" disabled>Área Prioritaria</option>
+                    <option v-for="subarea in filteredSubAreas" :key="subarea.id" :value="subarea.id">
+                      {{ subarea.name }}
+                    </option>
+                  </select>
+                  <InputError :message="form.errors.knowledge_area_id" class="mt-1" />
                 </div>
               </div>
             </div>
 
-            <!-- SECCIÓN 2: ARCHIVOS -->
-            <div>
-              <div class="flex items-center gap-3 mb-8">
-                <BaseIcon
-                  :path="mdiInformationOutline"
-                  size="24"
-                  class="text-[#15396F]"
+            <!-- Palabras Clave -->
+            <div class="flex flex-col md:flex-row gap-2 md:gap-6 items-start">
+              <label class="w-full md:w-1/4 text-sm font-bold text-gray-800 mt-2">
+                <span class="text-red-500">*</span> Palabras Clave (Inglés):
+              </label>
+              <div class="w-full md:w-3/4">
+                <input
+                  v-model="form.key_works"
+                  type="text"
+                  placeholder="Teclea tus palabras clave"
+                  class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#15396F] text-sm text-gray-600 bg-gray-50"
+                  required
                 />
-                <h2 class="text-xl font-bold text-[#15396F]">
-                  Archivos de la convocatoria
-                </h2>
-                <div class="flex-1 h-[1px] bg-gray-200 ml-4"></div>
+                <InputError :message="form.errors.key_works" class="mt-1" />
+              </div>
+            </div>
+
+            <!-- Autores -->
+            <div class="pt-4 border-t border-gray-200">
+              <div class="flex justify-between items-center mb-4">
+                <div>
+                  <h3 class="text-base font-bold text-[#15396F]">Lista de autores</h3>
+                  <p class="text-xs text-blue-600 italic">Recuerda marcar el Autor de Correspondencia (AC).</p>
+                </div>
+                <!-- Deshabilitamos agregar autor para evitar problemas al editar -->
               </div>
 
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <!-- Archivo PDF -->
-                <div
-                  class="flex flex-col rounded-lg overflow-hidden border border-gray-200 shadow-sm"
-                >
-                  <div
-                    class="bg-[#15396F] px-4 py-3 flex items-center gap-2 text-white relative"
-                  >
-                    <BaseIcon :path="mdiFilePdfBox" size="20" class="z-10" />
-                    <span class="font-bold text-sm z-10"
-                      >Archivo (PDF) <span class="text-red-400">*</span></span
-                    >
-                    <div
-                      class="absolute right-0 top-0 bottom-0 w-1/2 z-0"
-                      style="
-                        background-image: repeating-linear-gradient(
-                          -45deg,
-                          transparent,
-                          transparent 10px,
-                          rgba(255, 255, 255, 0.15) 10px,
-                          rgba(255, 255, 255, 0.15) 20px
-                        );
-                      "
-                    ></div>
-                  </div>
-                  <div class="p-4 bg-white flex-1 flex flex-col justify-center">
-                    <!-- Input oculto -->
-                    <input
-                      type="file"
-                      @change="handleFile"
-                      accept=".pdf"
-                      ref="fileInput"
-                      class="hidden"
-                    />
+              <div class="overflow-x-auto rounded-lg border border-gray-200">
+                <table class="w-full text-sm text-left text-gray-500">
+                  <thead class="text-xs text-white bg-[#15396F] uppercase">
+                    <tr>
+                      <th class="px-3 py-3 text-center">No.</th>
+                      <th class="px-3 py-3 text-center">AC</th>
+                      <th class="px-3 py-3">Prefijo</th>
+                      <th class="px-3 py-3">Nombre(s)</th>
+                      <th class="px-3 py-3">Apellido(s)</th>
+                      <th class="px-3 py-3">Institución</th>
+                      <th class="px-3 py-3">Email</th>
+                    </tr>
+                  </thead>
+                  <tbody class="bg-white">
+                    <tr v-for="(author, index) in form.authors" :key="index" class="border-b border-gray-100">
+                      <td class="px-3 py-2 text-center">{{ index + 1 }}</td>
+                      <td class="px-3 py-2 text-center">
+                        <input
+                          type="radio"
+                          name="corresponding-author"
+                          :checked="author.is_corresponding"
+                          @change="setCorrespondingAuthor(author.id)"
+                          class="h-5 w-5 text-[#15396F] focus:ring-[#15396F]"
+                        />
+                      </td>
+                      <td class="px-3 py-2">
+                        <select v-model="author.prefix" class="w-full px-2 py-1.5 rounded border border-gray-300 text-xs bg-gray-50">
+                          <option value="" disabled>Prefijo</option>
+                          <option v-for="p in prefixes" :key="p.id" :value="p.id">{{ p.name }}</option>
+                        </select>
+                      </td>
+                      <td class="px-3 py-2">
+                        <input v-model="author.name" type="text" placeholder="Nombre" class="w-full px-2 py-1.5 rounded border border-gray-300 text-xs bg-gray-50" />
+                      </td>
+                      <td class="px-3 py-2">
+                        <input v-model="author.surname" type="text" placeholder="Apellido" class="w-full px-2 py-1.5 rounded border border-gray-300 text-xs bg-gray-50" />
+                      </td>
+                      <td class="px-3 py-2">
+                        <!-- Select para Institución (Deshabilitado o limitado) -->
+                         <input :value="author.institution?.name || getItem(author.institution_id)?.name" disabled class="w-full px-2 py-1.5 rounded border border-gray-300 text-xs bg-gray-200 text-gray-500" />
+                      </td>
+                      <td class="px-3 py-2">
+                        <input v-model="author.email" type="email" placeholder="Email" class="w-full px-2 py-1.5 rounded border border-gray-300 text-xs bg-gray-50" />
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
 
-                    <!-- Si hay archivo actual o se seleccionó uno nuevo -->
-                    <div
-                      v-if="
-                        (props.call?.file && !form.delete_file) || form.file
-                      "
-                      class="flex items-center justify-between bg-gray-50 p-3 rounded-lg border border-gray-200"
-                    >
-                      <div class="flex items-center gap-3 overflow-hidden">
-                        <!-- Ícono PDF -->
-                        <div
-                          class="w-10 h-10 bg-red-100 rounded flex items-center justify-center flex-shrink-0 text-red-500"
-                        >
-                          <BaseIcon :path="mdiFilePdfBox" size="24" />
-                        </div>
-                        <div class="truncate">
-                          <p class="text-sm font-bold text-gray-800 truncate">
-                            {{
-                              form.file
-                                ? form.file.name
-                                : props.call?.file?.name
-                            }}
-                          </p>
-                          <p class="text-xs text-gray-500">
-                            {{
-                              form.file
-                                ? (form.file.size / 1024).toFixed(0) + " KB"
-                                : (props.call?.file?.size / 1024).toFixed(0) +
-                                  " KB"
-                            }}
-                          </p>
-                          <div class="flex items-center gap-3 mt-1">
-                            <button
-                              type="button"
-                              @click="triggerFileInput"
-                              class="text-xs text-[#15396F] hover:underline flex items-center gap-1 font-semibold"
-                            >
-                              <BaseIcon :path="mdiUpload" size="14" /> Cambiar
-                              archivo
-                            </button>
-                            <span
-                              class="text-xs text-green-600 flex items-center gap-1 font-semibold"
-                            >
-                              <BaseIcon :path="mdiCheckCircle" size="14" /> PDF
-                              actual
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                      <!-- Botón eliminar -->
-                      <button
-                        type="button"
-                        @click="removeFile"
-                        class="w-8 h-8 rounded-full bg-red-100 text-red-500 hover:bg-red-200 flex items-center justify-center flex-shrink-0 transition-colors"
-                      >
-                        <BaseIcon :path="mdiTrashCan" size="18" />
-                      </button>
-                    </div>
+            <!-- Archivo PDF -->
+            <div class="pt-4 border-t border-gray-200">
+              <label class="block text-sm font-bold text-gray-800 mb-2">
+                <span class="text-red-500">*</span> Actualizar archivo PDF:
+              </label>
+              <div class="bg-slate-50 border-2 border-dashed border-gray-300 rounded-xl p-6 flex flex-col items-center justify-center relative">
+                <svg class="w-10 h-10 text-[#15396F] mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                </svg>
+                <p class="text-sm font-bold text-gray-700">Sube tu nuevo archivo aquí</p>
+                <p class="text-xs text-gray-500 mb-4">Solo archivos PDF (Máx. 100MB)</p>
 
-                    <!-- Si no hay archivo -->
-                    <div
-                      v-else
-                      class="flex flex-col items-center justify-center py-4 cursor-pointer hover:bg-gray-50 rounded-lg border-2 border-dashed border-gray-300 transition-colors"
-                      @click="triggerFileInput"
-                    >
-                      <BaseIcon
-                        :path="mdiUpload"
-                        size="32"
-                        class="text-gray-400 mb-2"
-                      />
-                      <span class="text-sm font-semibold text-[#15396F]"
-                        >Subir archivo PDF</span
-                      >
-                      <span class="text-xs text-gray-400 mt-1"
-                        >Haz clic aquí para seleccionar</span
-                      >
-                    </div>
+                <input
+                  type="file"
+                  @change="handleFileInput"
+                  accept=".pdf"
+                  class="block w-full max-w-sm text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-[#15396F] file:text-white hover:file:bg-[#0f2853] transition-colors cursor-pointer"
+                />
 
-                    <InputError :message="form.errors.file" class="mt-2" />
-                  </div>
-                </div>
-
-                <!-- Archivo Imagen -->
-                <div
-                  class="flex flex-col rounded-lg overflow-hidden border border-gray-200 shadow-sm"
-                >
-                  <div
-                    class="bg-[#15396F] px-4 py-3 flex items-center gap-2 text-white relative"
-                  >
-                    <BaseIcon :path="mdiImageOutline" size="20" class="z-10" />
-                    <span class="font-bold text-sm z-10"
-                      >Imagen (opcional)</span
-                    >
-                    <div
-                      class="absolute right-0 top-0 bottom-0 w-1/2 z-0"
-                      style="
-                        background-image: repeating-linear-gradient(
-                          -45deg,
-                          transparent,
-                          transparent 10px,
-                          rgba(255, 255, 255, 0.15) 10px,
-                          rgba(255, 255, 255, 0.15) 20px
-                        );
-                      "
-                    ></div>
-                  </div>
-                  <div class="p-4 bg-white flex-1 flex flex-col justify-center">
-                    <!-- Input oculto -->
-                    <input
-                      type="file"
-                      @change="handleImage"
-                      accept="image/*"
-                      ref="imageInput"
-                      class="hidden"
-                    />
-
-                    <!-- Si hay imagen actual o se seleccionó una nueva -->
-                    <div
-                      v-if="
-                        (props.call?.image && !form.delete_image) || form.image
-                      "
-                      class="flex items-center justify-between bg-gray-50 p-3 rounded-lg border border-gray-200"
-                    >
-                      <div class="flex items-center gap-3 overflow-hidden">
-                        <!-- Preview Imagen -->
-                        <div
-                          class="w-10 h-10 bg-gray-200 rounded flex items-center justify-center flex-shrink-0 overflow-hidden"
-                        >
-                          <img
-                            v-if="form.image"
-                            :src="URL.createObjectURL(form.image)"
-                            class="w-full h-full object-cover"
-                          />
-                          <img
-                            v-else-if="props.call?.image"
-                            :src="props.call.image.path"
-                            class="w-full h-full object-cover"
-                          />
-                        </div>
-                        <div class="truncate">
-                          <p class="text-sm font-bold text-gray-800 truncate">
-                            {{
-                              form.image
-                                ? form.image.name
-                                : props.call?.image?.name
-                            }}
-                          </p>
-                          <p class="text-xs text-gray-500">
-                            {{
-                              form.image
-                                ? (form.image.size / 1024).toFixed(0) + " KB"
-                                : (props.call?.image?.size / 1024).toFixed(0) +
-                                  " KB"
-                            }}
-                          </p>
-                          <div class="flex items-center gap-3 mt-1">
-                            <button
-                              type="button"
-                              @click="triggerImageInput"
-                              class="text-xs text-[#15396F] hover:underline flex items-center gap-1 font-semibold"
-                            >
-                              <BaseIcon :path="mdiUpload" size="14" /> Cambiar
-                              imagen
-                            </button>
-                            <span
-                              class="text-xs text-green-600 flex items-center gap-1 font-semibold"
-                            >
-                              <BaseIcon :path="mdiCheckCircle" size="14" />
-                              Imagen actual
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                      <!-- Botón eliminar -->
-                      <button
-                        type="button"
-                        @click="removeImage"
-                        class="w-8 h-8 rounded-full bg-red-100 text-red-500 hover:bg-red-200 flex items-center justify-center flex-shrink-0 transition-colors"
-                      >
-                        <BaseIcon :path="mdiTrashCan" size="18" />
-                      </button>
-                    </div>
-
-                    <!-- Si no hay imagen -->
-                    <div
-                      v-else
-                      class="flex flex-col items-center justify-center py-4 cursor-pointer hover:bg-gray-50 rounded-lg border-2 border-dashed border-gray-300 transition-colors"
-                      @click="triggerImageInput"
-                    >
-                      <BaseIcon
-                        :path="mdiImageOutline"
-                        size="32"
-                        class="text-gray-400 mb-2"
-                      />
-                      <span class="text-sm font-semibold text-[#15396F]"
-                        >Subir imagen</span
-                      >
-                      <span class="text-xs text-gray-400 mt-1"
-                        >Haz clic aquí para seleccionar</span
-                      >
-                    </div>
-
-                    <InputError :message="form.errors.image" class="mt-2" />
+                <div v-if="form.file" class="mt-4 w-full text-center">
+                  <p class="text-sm font-bold text-[#15396F]">{{ form.file.name }}</p>
+                  <p class="text-xs text-gray-500">{{ (form.file.size / 1000).toFixed(2) }} KB</p>
+                  <div class="w-full flex justify-center mt-4">
+                    <iframe v-if="form.file.type === 'application/pdf'" class="w-full max-w-2xl h-96 border rounded-lg shadow-md" :src="getFileURL"></iframe>
                   </div>
                 </div>
               </div>
+              <InputError :message="form.errors.file" class="mt-1" />
             </div>
           </div>
+        </div>
 
-          <!-- 👇 FOOTER CORREGIDO (Ahora está fuera del padding y con fondo) 👇 -->
-          <div
-            class="px-8 md:px-10 py-6 bg-gray-50 border-t border-gray-200 flex justify-end items-center gap-4"
+        <!-- BOTONES INFERIORES -->
+        <div class="flex justify-end items-center gap-4 mt-8 relative">
+          <Link
+            :href="route(`${routeName}index`)"
+            class="px-8 py-2.5 text-sm font-bold text-[#15396F] bg-white border border-gray-300 hover:bg-gray-50 rounded-full transition-colors flex items-center gap-2 shadow-sm z-10"
           >
-            <Link
-              :href="route(`${routeName}index`)"
-              class="px-8 py-2.5 text-sm font-bold text-gray-600 bg-white border border-gray-300 hover:bg-gray-100 rounded-full transition-colors flex items-center gap-2 shadow-sm"
-            >
-              <svg
-                class="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  stroke-width="2"
-                  d="M15 19l-7-7 7-7"
-                ></path>
-              </svg>
-              Cancelar
-            </Link>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+            </svg>
+            Cancelar
+          </Link>
 
-            <button
-              type="submit"
-              :disabled="form.processing"
-              class="px-8 py-2.5 text-sm font-bold text-white bg-[#15396F] hover:bg-[#0f2853] rounded-full transition-colors flex items-center gap-2 shadow-md disabled:opacity-50"
-            >
-              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                <path
-                  d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"
-                />
-              </svg>
-              Guardar
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </LayoutMain>
+          <!-- BOTÓN GUARDAR: Solo visible si canEditObserved es true o es Admin -->
+          <button
+            v-if="canEditObserved"
+            type="submit"
+            :disabled="form.processing"
+            class="px-8 py-2.5 text-sm font-bold text-white bg-[#15396F] hover:bg-[#0f2853] rounded-full transition-colors flex items-center gap-2 shadow-md disabled:opacity-50 z-10"
+          >
+            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/>
+            </svg>
+            Guardar Cambios
+          </button>
+        </div>
+      </form>
+    </LayoutMain>
+  </div>
 </template>

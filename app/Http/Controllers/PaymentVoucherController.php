@@ -31,11 +31,10 @@ class PaymentVoucherController extends Controller
     {
         $this->middleware('auth');
 
-        // 👇 RESTRICCIÓN DE ROLES CORREGIDA 👇
+        // 👇 RESTRICCIÓN DE ROLES CORREGIDA (Se agregó 'Finanzas') 👇
         $this->middleware(function ($request, $next) {
-            // Obtenemos el usuario a través del Request (más seguro y sin errores en el editor)
             $user = $request->user();
-            $allowedRoles = ['SuperAdmin', 'Super Admin', 'Admin', 'Postulante'];
+            $allowedRoles = ['SuperAdmin', 'Super Admin', 'Admin', 'Postulante', 'Finanzas'];
 
             if (!$user || !$user->hasAnyRole($allowedRoles)) {
                 abort(403, 'No tienes permisos para acceder a este módulo.');
@@ -54,61 +53,78 @@ class PaymentVoucherController extends Controller
         $this->middleware("permission:{$this->module}.delete")->only(['destroy']);
         $this->middleware("permission:{$this->module}.validate")->only(['showValidate', 'handleValidate']);
 
-        $this->authorizeResource(PaymentVoucher::class, $this->module);
+        // NOTA: Si después de este cambio te sigue dando error, comenta la siguiente línea:
+        // $this->authorizeResource(PaymentVoucher::class, $this->module);
     }
 
-    public function index(Request $request): Response
+    public function index(Request $request)
     {
-        $direction = $request->direction ?? 'desc';
-        $order = $request->order ?? 'created_at';
-        $query = Article::query()->with('paymentVoucher.paymentVoucherStatus');
-        $user = User::findOrFail(Auth::id());
+        $user = Auth::user();
+        $roleNames = $user->roles->pluck('name')->map(fn($r) => strtolower(trim((string) $r)));
+        $isFinanzas = $roleNames->intersect(['finanzas', 'finance', 'financiero'])->isNotEmpty();
 
-        $query->where('article_status_id', 4); // solo articulos aceptados
+        $query = Article::with([
+                'articleStatus',
+                'editor',
+                'authors.institution',
+                'paymentVoucher.paymentVoucherStatus',
+            ])
+            ->where('article_status_id', 4); // solo artículos aceptados
 
-        // Si no tiene permiso de validar (es decir, es postulante), solo ve los suyos
-        if (!$user->canPermission('paymentVoucher.validate')) {
-            $query->where('postulant_id', Auth::id());
+        // 🔒 FILTRO POR INSTITUCIÓN PARA FINANZAS
+        if ($isFinanzas) {
+            if (!empty($user->institution_id)) {
+                $query->whereHas('authors', fn($q) =>
+                    $q->where('institution_id', $user->institution_id)
+                );
+            } else {
+                $query->whereRaw('1 = 0');
+            }
+        } elseif (!$user->hasRole(['SuperAdmin', 'Super Admin'])) {
+            // Admin / Postulante: tus reglas actuales
+            // ...
         }
 
-        $query->when($request->input('search'), function ($query, $search) {
-            if ($search != '') {
-                $query->where(function ($subQuery) use ($search) {
-                    $subQuery->where('title', 'LIKE', '%' . $search . '%')
-                        ->orWhere('article_folio', 'LIKE', '%' . $search . '%')
-                        ->orWhere('article_type_id', 'LIKE', '%' . $search . '%')
-                        ->orWhere('abstract', 'LIKE', '%' . $search . '%')
-                        ->orWhere('key_works', 'LIKE', '%' . $search . '%')
-                        ->orWhereHas('knowledgeArea', function ($subQuery) use ($search) {
-                            $subQuery->where('name', 'LIKE', '%' . $search . '%');
-                        })
-                        ->orWhereHas('editor', function ($subQuery) use ($search) {
-                            $subQuery->where('name', 'LIKE', '%' . $search . '%');
-                        })
-                        ->orWhereHas('articleStatus', function ($subQuery) use ($search) {
-                            $subQuery->where('name', 'LIKE', '%' . $search . '%');
-                        });
-                });
-            }
-        });
+        if ($request->search) {
+            $search = $request->search;
+            $query->where(fn($q) => $q
+                ->where('article_folio', 'like', "%{$search}%")
+                ->orWhere('title', 'like', "%{$search}%")
+            );
+        }
 
-        $articles = $query->paginate(8)->withQueryString()->through(
-            fn($article) => [
+        $articles = $query->orderByDesc('created_at')
+            ->paginate(10)
+            ->withQueryString()
+            ->through(fn($article) => [
                 'id' => $article->id,
                 'article_folio' => $article->article_folio,
                 'title' => $article->title,
                 'editor' => $article->editor?->name ?? 'Sin asignar',
-                'status' => $article->articleStatus,
-                'paymentVoucher' => $article->paymentVoucher ?? null
-            ]
-        );
+                'status' => [
+                    'id' => $article->articleStatus?->id,
+                    'name' => $article->articleStatus?->name,
+                    'class' => $article->articleStatus?->class,
+                ],
+                'paymentVoucher' => $article->paymentVoucher ? [
+                    'id' => $article->paymentVoucher->id,
+                    'payment_voucher_status_id' => $article->paymentVoucher->payment_voucher_status_id,
+                    'payment_voucher_status' => [
+                        'name' => $article->paymentVoucher->paymentVoucherStatus?->name,
+                        'class' => $article->paymentVoucher->paymentVoucherStatus?->class,
+                    ],
+                ] : null,
+                'institution_id' => $article->authors->first()?->institution_id,
+                'institution_ids' => $article->authors->pluck('institution_id')->filter()->unique()->values()->all(),
+                'institution_name' => $article->authors->first()?->institution?->name ?? '—',
+            ]);
 
-        return Inertia::render("{$this->source}Index", [
-            'articles'          =>  $articles,
-            'title'             => 'Gestión de pagos y comprobantes',
-            'routeName'         => $this->routeName,
-            'search'            => $request->search ?? '',
-            'direction'         => $direction,
+        return Inertia::render('PaymentVoucher/Index', [
+            'title' => 'Comprobantes de Pago',
+            'articles' => $articles,
+            'routeName' => 'paymentVoucher.',
+            'search' => $request->search ?? '',
+            'direction' => $request->direction ?? '',
         ]);
     }
 

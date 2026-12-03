@@ -18,21 +18,22 @@ class InvitationController extends Controller
     {
         $user = Auth::user();
 
-        $query = Invitation::with(['role', 'institution', 'call', 'creator'])
+        $query = Invitation::with(['institution', 'call', 'creator'])
             ->orderBy('created_at', 'desc');
 
-        // 👇 FILTRO ESTRICTO 👇
-        // Si el usuario es Admin, SOLO ve las invitaciones que él mismo creó.
-        // Jamás verá las del SuperAdmin ni las que tengan user_id nulo.
         if (!$user->hasRole('SuperAdmin') && !$user->hasRole('Super Admin')) {
             $query->where('user_id', $user->id);
         }
 
         $invitations = $query->paginate(10);
 
+        // 👇 Asegúrate de tener estas dos líneas 👇
+        $allRoles = Role::all()->pluck('name', 'id');
+
         return Inertia::render('Admin/Invitations/Index', [
             'title' => 'Gestión de Invitaciones',
             'invitations' => $invitations,
+            'allRoles' => $allRoles // 👈 Enviando la variable
         ]);
     }
 
@@ -49,7 +50,7 @@ class InvitationController extends Controller
             'title' => 'Generar Enlace de Invitación',
             'roles' => $rolesQuery->get(),
             'institutions' => Institution::where('status', true)->orderBy('name')->get(),
-            'calls' => Call::orderBy('title')->get(), // Asegúrate que sea 'title' o 'name' según tu BD
+            'calls' => Call::orderBy('title')->get(),
         ]);
     }
 
@@ -58,23 +59,28 @@ class InvitationController extends Controller
         $user = Auth::user();
 
         $validated = $request->validate([
-            'role_id' => 'required|exists:roles,id',
-            'institution_id' => 'required|exists:institutions,id',
-            'call_id' => 'nullable|exists:calls,id',
+            'role_ids'       => ['required', 'array', 'min:1'],
+            'role_ids.*'     => ['integer', 'exists:roles,id'],
+            'institution_id' => ['required', 'exists:institutions,id'],
+            'call_id'        => ['nullable', 'exists:calls,id'],
         ]);
 
-        // Validación extra: Si es Admin, obligar a que sea su misma institución
         if (!$user->hasRole('SuperAdmin') && !$user->hasRole('Super Admin') && $validated['institution_id'] != $user->institution_id) {
             return redirect()->back()->withErrors(['institution_id' => 'Solo puedes generar invitaciones para tu institución.']);
         }
 
+        // ✅ CREACIÓN CORRECTA
         $invitation = Invitation::create([
-            'token' => Str::random(40),
-            'role_id' => $validated['role_id'],
+            'token'          => Str::random(40),
+            'role_ids'       => $validated['role_ids'], // Guardamos el array en formato JSON
             'institution_id' => $validated['institution_id'],
-            'call_id' => $validated['call_id'],
-            'user_id' => $user->id, // 👈 GUARDAMOS AL CREADOR AQUÍ
+            'call_id'        => $validated['call_id'],
+            'user_id'        => $user->id,
         ]);
+
+        // ❌ ELIMINADO: $user->syncRoles($request->role_ids);
+        // ¡Ojo! Aquí estaba tu error principal. Le estabas cambiando los roles 
+        // al administrador que creaba la invitación en lugar de guardarlos en la invitación.
 
         $url = route('register') . '?invite=' . $invitation->token;
 

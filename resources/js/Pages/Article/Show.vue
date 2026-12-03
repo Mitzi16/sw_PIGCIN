@@ -8,6 +8,7 @@ import {
     mdiInformation,
     mdiFilePdfBox
 } from "@mdi/js";
+import BaseIcon from "@/Components/BaseIcon.vue"; // Aseguramos importar el Icono
 import BaseButton from "@/Components/BaseButton.vue";
 import BaseButtons from "@/Components/BaseButtons.vue";
 import Swal from 'sweetalert2';
@@ -40,6 +41,7 @@ const props = defineProps({
     areas: { type: Object, default: {}, required: true },
     institutions: { type: Object, default: {}, required: true },
     statusReviewer: { type: Boolean, default: true, required: true },
+    canEditObserved: { type: Boolean, default: false }
 });
 
 // CONTROLADOR DE SECCIONES
@@ -47,7 +49,7 @@ const activeSection = ref('article');
 const urlPdf = ref(null);
 const showModal = ref(false); 
 
-// 👇 REFS PARA LOS MODALES FLOTANTES
+// REFS PARA LOS MODALES FLOTANTES
 const showAssignsModal = ref(false);
 const showEvaluationModal = ref(false);
 
@@ -72,7 +74,7 @@ const getRole = (roleNames) => {
     return Array.isArray(props.user.roles) && props.user.roles.some(role => roleNames.includes(role.name));
 }
 
-// 👇 FUNCIÓN INTERCEPTORA
+// FUNCIÓN INTERCEPTORA
 const handleSectionChange = (section) => {
     if (section === 'assigns') {
         showAssignsModal.value = true;
@@ -141,9 +143,6 @@ const cancelRouteName = computed(() => {
 <template>
     <HeadLogo :title="title" />
     <LayoutMain>
-        <!-- ENCABEZADO -->
-       
-
         <NotificationBar v-if="$page.props.flash.success" color="success" :icon="mdiInformation" :outline="false">
             {{ $page.props.flash.success }}
         </NotificationBar>
@@ -167,9 +166,24 @@ const cancelRouteName = computed(() => {
                     Datos del Artículo
                 </h2>
                 <Article />
-                <BaseButtons class="mt-5">
-                    <BaseButton :routeName="cancelRouteName" :icon="mdiClose" color="white" label="Cancelar" />
-                </BaseButtons>
+                
+                <!-- 👇 BOTONES DE ACCIÓN CORREGIDOS CON UN DIV EN LUGAR DE BASEBUTTONS 👇 -->
+                <div class="flex flex-wrap items-center gap-3 mt-5">
+                    <!-- Botón Cancelar usando BaseButton -->
+                    <Link :href="route(cancelRouteName)">
+                        <BaseButton :icon="mdiClose" color="white" label="Cancelar" />
+                    </Link>
+                    
+                    <!-- Botón Modificar Artículo -->
+                    <Link 
+                        v-if="canEditObserved" 
+                        :href="route(`${routeName}edit`, props.article.id)" 
+                        class="inline-flex items-center justify-center px-4 py-2 text-sm font-bold text-white bg-[#15396F] hover:bg-[#0f2853] rounded shadow-sm transition-colors gap-2"
+                    >
+                        <BaseIcon :path="mdiPencil" size="18" />
+                        Modificar Artículo
+                    </Link>
+                </div>
             </CardBox>
 
             <!-- VISTA: RECONOCIMIENTOS -->

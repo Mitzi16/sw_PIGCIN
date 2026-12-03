@@ -143,4 +143,8 @@ class User extends Authenticatable implements MustVerifyEmail
                     ->withPivot('status') 
                     ->withTimestamps();
     }
+        public function speakers()
+    {
+        return $this->hasMany(Speaker::class);
+    }
 }
