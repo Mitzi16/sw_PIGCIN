@@ -6,22 +6,19 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
-        Schema::create('call_knowledge_area', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('call_id')->constrained()->cascadeOnDelete();
-            $table->foreignId('knowledge_area_id')->constrained()->cascadeOnDelete();
-            $table->timestamps();
-        });
+        // Agregamos la verificación
+        if (!Schema::hasTable('call_knowledge_area')) {
+            Schema::create('call_knowledge_area', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('call_id')->constrained()->cascadeOnDelete();
+                $table->foreignId('knowledge_area_id')->constrained()->cascadeOnDelete();
+                $table->timestamps();
+            });
+        }
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('call_knowledge_area');
