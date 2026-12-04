@@ -19,6 +19,8 @@ const props = defineProps({
 const results = ref([]);
 const institutionSearch = ref(props.call.institution?.name || "");
 const showDropdown = ref(false);
+
+// Variable para la vista previa de la imagen (carga la actual si existe)
 const imagePreview = ref(
   props.call.image ? "/storage/" + props.call.image.path : null
 );
@@ -103,18 +105,8 @@ const steps = [
 ];
 
 const monthNames = [
-  "Enero",
-  "Febrero",
-  "Marzo",
-  "Abril",
-  "Mayo",
-  "Junio",
-  "Julio",
-  "Agosto",
-  "Septiembre",
-  "Octubre",
-  "Noviembre",
-  "Diciembre",
+  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
 ];
 const daysOfWeek = ["DO", "LU", "MA", "MI", "JU", "VI", "SA"];
 const currentMonth = ref(new Date().getMonth());
@@ -229,7 +221,6 @@ const filterInstitutions = async (search) => {
     return;
   }
   try {
-    // ✅ Igual que en Create: nombre real de la ruta
     const url = route("web.institution.filter", { search: search || "" });
     const res = await axios.get(url);
     const payload = res.data;
@@ -244,12 +235,6 @@ const filterInstitutions = async (search) => {
   }
 };
 
-// 👇 NUEVO: al enfocar, si hay texto precargado, ya trae resultados
-const onFocusInstitution = () => {
-  showDropdown.value = true;
-  filterInstitutions(institutionSearch.value);
-};
-
 const onInstitutionInput = (e) => {
   institutionSearch.value = e.target.value;
   showDropdown.value = true;
@@ -259,12 +244,12 @@ const onInstitutionInput = (e) => {
     form.institution_id = null;
   }
 
-  if (institutionSearch.value === "") {
+  // 👇 Lógica idéntica al Create (busca a partir de 2 letras)
+  if (institutionSearch.value.length >= 2) {
+    filterInstitutions(institutionSearch.value);
+  } else {
     results.value = [];
-    return;
   }
-
-  filterInstitutions(institutionSearch.value);
 };
 
 const selectInstitution = (inst) => {
@@ -462,7 +447,7 @@ const deleteForm = () => {
                       type="text"
                       v-model="institutionSearch"
                       @input="onInstitutionInput"
-                      @focus="onFocusInstitution"
+                      @focus="showDropdown = true"
                       @blur="closeDropdown"
                       placeholder="Buscar institución..."
                       class="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-[#15396F] text-sm text-gray-600 bg-gray-50"
@@ -603,7 +588,6 @@ const deleteForm = () => {
                       </div>
 
                       <div class="p-4 bg-white">
-                        <!-- ✅ Subida inicial (sin archivo actual ni seleccionado) -->
                         <label
                           v-if="!form.file && !form.file_id"
                           class="border-2 border-dashed border-blue-200 bg-blue-50/30 rounded-lg p-6 flex flex-col items-center justify-center cursor-pointer hover:bg-blue-50 transition-colors w-full"
@@ -635,7 +619,6 @@ const deleteForm = () => {
                           />
                         </label>
 
-                        <!-- ✅ Vista previa + botón Cambiar archivo -->
                         <div v-else class="flex items-center gap-4">
                           <div
                             class="w-16 h-16 rounded-full bg-blue-50 flex items-center justify-center flex-shrink-0 relative"
@@ -771,7 +754,6 @@ const deleteForm = () => {
                       </div>
 
                       <div class="p-4 bg-white">
-                        <!-- ✅ Subida inicial (sin imagen actual ni seleccionada) -->
                         <label
                           v-if="!form.image && !form.image_id"
                           class="border-2 border-dashed border-blue-200 bg-blue-50/30 rounded-lg p-6 flex flex-col items-center justify-center cursor-pointer hover:bg-blue-50 transition-colors w-full"
@@ -803,7 +785,6 @@ const deleteForm = () => {
                           />
                         </label>
 
-                        <!-- ✅ Vista previa + botón Cambiar imagen -->
                         <div v-else class="flex items-center gap-4">
                           <div
                             class="w-16 h-16 rounded-lg bg-gray-100 flex items-center justify-center flex-shrink-0 overflow-hidden border border-gray-200"
