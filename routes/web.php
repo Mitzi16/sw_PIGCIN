@@ -175,7 +175,6 @@ Route::middleware(['auth'])->group(function () {
 
     Route::resource('articleReview', ArticleReviewController::class)->parameters(['articleReview' => 'articleReview']);
 
-    // 👇 Se agregó "Finanzas" al middleware de rol 👇
     Route::middleware(['role:SuperAdmin|Super Admin|Admin|Postulante|Finanzas'])->group(function () {
         Route::resource('paymentVoucher', PaymentVoucherController::class)
             ->parameters(['paymentVoucher' => 'paymentVoucher'])

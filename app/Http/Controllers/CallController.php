@@ -39,14 +39,11 @@ class CallController extends Controller
         $direction = $request->direction ?? 'desc';
         $order = $request->order ?? 'created_at';
 
-        // Capturamos los parámetros del frontend
         $search = $request->input('search');
         $type = $request->input('type', 'convocatorias');
 
-        // Validamos si es SuperAdmin
         $isSuperAdmin = $user->hasRole('SuperAdmin') || $user->hasRole('Super Admin');
 
-        // Lógica si el filtro es ADMINISTRADORES
         if ($type === 'administradores' && $isSuperAdmin) {
             $query = \App\Models\User::query();
 
@@ -83,7 +80,6 @@ class CallController extends Controller
             ]);
         }
 
-        // Lógica por defecto para CONVOCATORIAS
         $query = $this->model->newQuery();
 
         if (!$isSuperAdmin) {
@@ -102,7 +98,6 @@ class CallController extends Controller
             }
         });
 
-        // Cargamos la relación 'user.institution' para evitar consultas N+1
         $query->with(['user.institution']);
 
         $records = $query->orderBy($order, $direction)->paginate(8)->withQueryString()->through(
@@ -145,10 +140,9 @@ class CallController extends Controller
     {
         $fields = $request->validated();
 
-        // 👇 CORRECCIÓN IMPORTANTE: Asignar el creador y su institución
         $user = $request->user();
         $fields['user_id'] = $user->id;
-        $fields['institution_id'] = $user->institution_id; // Importante para los filtros
+        $fields['institution_id'] = $user->institution_id;
 
         $call = Call::create($fields);
 
@@ -163,20 +157,21 @@ class CallController extends Controller
         //
     }
 
-    public function edit(Call $call, $id)
+    // ✅ MÉTODO EDIT CORREGIDO
+    public function edit(Call $call)
     {
         if (!request()->user()->hasRole('SuperAdmin')) {
             abort(403, 'Solo el SuperAdministrador puede editar convocatorias.');
         }
 
-        $call = Call::with('institution')->findOrFail($id);
+        // Cargamos la relación 'institution' al modelo que Laravel ya nos inyectó
+        $call->load('institution');
 
-        return inertia('Call/Edit', [
+        return Inertia::render("{$this->source}Edit", [
             'call' => $call,
             'title' => 'Editar convocatoria',
-            'routeName' => 'call.',
+            'routeName' => $this->routeName,
         ]);
-
     }
 
     public function update(UpdateCallRequest $request, Call $call)
@@ -184,7 +179,6 @@ class CallController extends Controller
         $validated = $request->validated();
         unset($validated['file'], $validated['image']);
 
-        // No sobreescribimos el user_id ni institution_id al actualizar
         $call->update($validated);
 
         $this->updateFile($request, $call, 'file');
