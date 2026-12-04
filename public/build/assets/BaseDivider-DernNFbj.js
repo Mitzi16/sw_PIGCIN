@@ -1,1 +1,0 @@
-import{c as e,o,n as s}from"./app-LR080roi.js";const c={__name:"BaseDivider",props:{navBar:Boolean},setup(r){const a=r;return(n,t)=>(o(),e("hr",{class:s([a.navBar?"lg:my-0.5 dark:border-slate-700":"my-6 dark:border-slate-500 border-neutral-200","border-t-2 border-gray-100"])},null,2))}};export{c as _};

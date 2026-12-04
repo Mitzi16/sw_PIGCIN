@@ -67,6 +67,7 @@ Route::get('/login-with-call', function (Request $request) {
     return redirect()->route('login');
 })->name('login.with.call');
 
+// Ruta pública para el buscador de instituciones (Ziggy)
 Route::get('/instituciones/filtrar', [InstitutionController::class, 'filter'])->name('web.institution.filter');
 
 Route::prefix('admin')->name('admin.')->group(function () {
@@ -146,8 +147,10 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/graficas/article/area', [ArticleGraphController::class, 'areasByArticle'])->name('article.graphs.area');
     });
 
-    Route::resource('call', CallController::class)->parameters(['call' => 'call']);
+    // ✅ RUTAS DE CONVOCATORIAS (CORREGIDAS)
+    // Se pone export primero para que no choque con el resource (call/{call})
     Route::get('call/export', [CallController::class, 'export'])->name('call.export');
+    Route::resource('call', CallController::class)->parameters(['call' => 'call'])->except(['show']);
 
     Route::middleware(['role:Admin|SuperAdmin|Super Admin'])->group(function () {
         Route::resource('knowledgeArea', KnowledgeAreaController::class)->parameters(['knowledgeArea' => 'knowledgeArea']);

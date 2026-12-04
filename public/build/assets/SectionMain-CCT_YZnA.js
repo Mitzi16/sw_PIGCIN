@@ -1,0 +1,1 @@
+import{c as a,o as s,M as n,n as o,u as r,S as t}from"./app-BCMYrn8t.js";const _={__name:"SectionMain",setup(c){return(e,l)=>(s(),a("section",{class:o(["p-4 md:p-6 w-full",r(t)])},[n(e.$slots,"default")],2))}};export{_};

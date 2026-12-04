@@ -1,0 +1,1 @@
+import{_ as o,a as t}from"./Navbar-BCBHxYBy.js";import{U as r,c,o as n,a as e,b as _,M as l,n as d,u as m}from"./app-BCMYrn8t.js";const i={class:"w-screen"},S={__name:"LayoutGuest",setup(u){const s=r();return(a,f)=>(n(),c("div",{class:d({dark:m(s).darkMode})},[e(o),_("div",i,[l(a.$slots,"default")]),e(t)],2))}};export{S as _};

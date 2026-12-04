@@ -1,1 +1,0 @@
-import{_ as e}from"./SectionMain-DZMbXgTm.js";import{_ as o}from"./LayoutAuthenticated-BUNE-AYY.js";import{m as r,o as s,w as a,a as _,M as n}from"./app-LR080roi.js";const i={__name:"LayoutMain",setup(l){return(t,m)=>(s(),r(o,null,{default:a(()=>[_(e,null,{default:a(()=>[n(t.$slots,"default")]),_:3})]),_:3}))}};export{i as _};

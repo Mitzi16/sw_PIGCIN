@@ -1,0 +1,1 @@
+import{_ as e}from"./SectionMain-CCT_YZnA.js";import{_ as o}from"./LayoutAuthenticated-wazatt-w.js";import{m as r,o as s,w as a,a as _,M as n}from"./app-BCMYrn8t.js";const i={__name:"LayoutMain",setup(l){return(t,m)=>(s(),r(o,null,{default:a(()=>[_(e,null,{default:a(()=>[n(t.$slots,"default")]),_:3})]),_:3}))}};export{i as _};

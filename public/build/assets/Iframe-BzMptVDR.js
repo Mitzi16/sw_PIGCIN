@@ -1,1 +1,0 @@
-import{c as s,o as t,b as r}from"./app-LR080roi.js";const c={class:"w-full flex justify-center"},a=["src"],u={__name:"Iframe",props:{url:{type:String}},setup(e){return(l,o)=>(t(),s("div",c,[r("iframe",{src:e.url,class:"w-full md:w-2/3 h-96 md:h-[400px]"},null,8,a)]))}};export{u as default};
