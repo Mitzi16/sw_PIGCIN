@@ -170,17 +170,13 @@ class CallController extends Controller
         }
 
         $call = Call::with('institution')->findOrFail($id);
+
         return inertia('Call/Edit', [
             'call' => $call,
-            'title' => 'Editar Convocatoria',
+            'title' => 'Editar convocatoria',
             'routeName' => 'call.',
         ]);
 
-        return Inertia::render("{$this->source}Edit", [
-            'title'         => 'Editar convocatoria',
-            'call'          => $call->transform(),
-            'routeName'     => $this->routeName,
-        ]);
     }
 
     public function update(UpdateCallRequest $request, Call $call)

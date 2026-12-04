@@ -320,8 +320,6 @@ const saveForm = () => {
     },
   });
 };
-
-
 </script>
 
 <template>
@@ -719,9 +717,9 @@ const saveForm = () => {
                           >
                             <!-- ✅ Usa la variable imagePreview -->
                             <img
-                              v-if="imagePreview"
-                              :src="imagePreview"
-                              alt="Preview"
+                              v-if="call.image && call.image.path"
+                              :src="`/storage/${call.image.path}`"
+                              :alt="call.title"
                               class="w-full h-full object-cover"
                             />
                           </div>
