@@ -98,7 +98,8 @@ class CallController extends Controller
             }
         });
 
-        $query->with(['user.institution']);
+        // Cargamos las relaciones necesarias
+        $query->with(['user.institution', 'institution']);
 
         $records = $query->orderBy($order, $direction)->paginate(8)->withQueryString()->through(
             fn($data) => [
@@ -110,6 +111,7 @@ class CallController extends Controller
                 'status' => $data->status,
                 'creator_name' => $data->user ? $data->user->name : 'N/A',
                 'creator_institution' => $data->user && $data->user->institution ? $data->user->institution->name : 'N/A',
+                'institution' => $data->institution ? $data->institution->name : 'N/A', // Añadido para la vista
             ]
         );
 
@@ -142,7 +144,9 @@ class CallController extends Controller
 
         $user = $request->user();
         $fields['user_id'] = $user->id;
-        $fields['institution_id'] = $user->institution_id;
+        
+        // CORRECCIÓN: Usar el institution_id del formulario si se envió, sino el del usuario
+        $fields['institution_id'] = $request->input('institution_id', $user->institution_id);
 
         $call = Call::create($fields);
 
@@ -157,7 +161,6 @@ class CallController extends Controller
         //
     }
 
-    // ✅ MÉTODO EDIT CORREGIDO
     public function edit(Call $call)
     {
         if (!request()->user()->hasRole('SuperAdmin')) {
@@ -165,7 +168,7 @@ class CallController extends Controller
         }
 
         // Cargamos la relación 'institution' al modelo que Laravel ya nos inyectó
-        $call->load('institution');
+        $call->load('institution', 'user.institution');
 
         return Inertia::render("{$this->source}Edit", [
             'call' => $call,

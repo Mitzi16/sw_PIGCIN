@@ -221,6 +221,7 @@ const filterInstitutions = async (search) => {
     return;
   }
   try {
+    // ✅ CORRECCIÓN: El nombre de la ruta en web.php es 'web.institution.filter'
     const url = route("web.institution.filter", { search: search || "" });
     const res = await axios.get(url);
     const payload = res.data;

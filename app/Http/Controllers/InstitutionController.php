@@ -13,7 +13,6 @@ use Illuminate\Http\Request;
 use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
 
-
 class InstitutionController extends Controller
 {
     private Institution $model;
@@ -36,9 +35,6 @@ class InstitutionController extends Controller
         $this->middleware("permission:{$this->module}.delete")->only(['destroy']);
     }
 
-    /**
-     * Display a listing of the resource.
-     */
     public function index(Request $request): Response
     {
         $direction = $request->direction ?? 'desc';
@@ -83,9 +79,6 @@ class InstitutionController extends Controller
         ]);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
     public function create()
     {
         return Inertia::render("{$this->source}Create", [
@@ -96,26 +89,17 @@ class InstitutionController extends Controller
         ]);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
     public function store(StoreInstitutionRequest $request)
     {
         Institution::create($request->validated());
         return redirect()->route("{$this->routeName}index")->with('success', 'Institución creada con éxito!');
     }
 
-    /**
-     * Display the specified resource.
-     */
     public function show(Institution $institution)
     {
         abort(404);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
     public function edit(Institution $institution)
     {
         return Inertia::render("{$this->source}Edit", [
@@ -127,18 +111,12 @@ class InstitutionController extends Controller
         ]);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
     public function update(UpdateInstitutionRequest $request, Institution $institution)
     {
         $institution->update($request->validated());
         return redirect()->route("{$this->routeName}index")->with('success', 'Institución modificada con éxito!');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
     public function destroy(Institution $institution)
     {
         $institution->delete();
