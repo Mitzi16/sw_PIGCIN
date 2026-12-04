@@ -9,7 +9,12 @@ import { darkModeKey, styleKey } from "@/config.js";
 import { createApp, h } from "vue";
 import { createInertiaApp } from "@inertiajs/vue3";
 import { resolvePageComponent } from "laravel-vite-plugin/inertia-helpers";
+
+// ✅ Importaciones de Ziggy
 import { ZiggyVue } from "../../vendor/tightenco/ziggy/dist/vue.m";
+// ✅ IMPORTANTE: Importar el objeto Ziggy. 
+// Ajusta la ruta "./ziggy" si tu archivo generado está en otra carpeta (ej. "./ziggy.js")
+import { Ziggy } from "./ziggy"; 
 
 const appName =
     window.document.getElementsByTagName("title")[0]?.innerText || "Laravel";
@@ -27,7 +32,7 @@ createInertiaApp({
         return createApp({ render: () => h(App, props) })
             .use(plugin)
             .use(pinia)
-            .use(ZiggyVue, Ziggy)
+            .use(ZiggyVue, Ziggy) // ✅ Ahora Ziggy sí está definido
             .mount(el);
     },
     progress: {
